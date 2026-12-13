@@ -15,6 +15,7 @@ from plotly.subplots import make_subplots
 import streamlit as st
 
 from src.data_fetcher import fetch_all_protocol_data, fetch_historical_prices
+from src.fetchers.news_fetcher import fetch_crypto_news
 from src.models import (
     assign_protocol_risk_score,
     calculate_annualized_volatility,
@@ -29,6 +30,7 @@ from src.models import (
     simulate_yield_farming,
 )
 from src.report_generator import build_client_tearsheet_html
+from src.sentiment import analyze_news_sentiment
 
 st.set_page_config(
     page_title="DeFi Yield & Risk Simulator (v2 Pro)",
@@ -291,6 +293,13 @@ def load_historical_prices(force_refresh: bool = False) -> pd.DataFrame:
     return fetch_historical_prices(days=180, force_refresh=force_refresh)
 
 
+@st.cache_data(ttl=900, show_spinner=False)
+def load_crypto_news_sentiment() -> dict[str, Any]:
+    """Fetch live/fallback RSS crypto news and score headlines with VADER NLP."""
+    news_payload = fetch_crypto_news()
+    return analyze_news_sentiment(news_payload)
+
+
 def _find_strategy_record(
     snapshot: dict[str, Any],
     option: StrategyOption,
@@ -422,7 +431,7 @@ def _render_sidebar() -> dict[str, Any]:
         "Expected Volatile Token Price Change (%)",
         min_value=-50,
         max_value=200,
-        step=5,
+        step=1,
         key="volatile_price_change_pct",
         help=(
             "Assumed percentage change in the volatile asset price (e.g., ETH/WETH or BTC/WBTC) "
@@ -1056,12 +1065,210 @@ def _build_historical_price_vol_chart(
     return _apply_fintech_plotly_theme(fig, show_legend=True, height=580)
 
 
+def _apply_sentiment_to_price_slider(suggested_pct: int) -> None:
+    """Apply derived sentiment scenario move to sidebar price-change slider via on_click."""
+    st.session_state["volatile_price_change_pct"] = int(suggested_pct)
+    st.session_state["active_stress_preset"] = f"NLP Sentiment ({suggested_pct:+d}%)"
+
+
+def _format_sentiment_delta(regime: str, count: int) -> tuple[str, str]:
+    """Return (delta_text, delta_color) ensuring Bearish never renders a green arrow."""
+    if regime == "Bullish":
+        return f"+ {regime} ({count} news)", "normal"
+    if regime == "Bearish":
+        return f"- {regime} ({count} news)", "normal"
+    return f"{regime} ({count} news)", "off"
+
+
+def _build_sentiment_bar_chart(sentiment_data: dict[str, Any]) -> go.Figure:
+    """Build dark-theme horizontal bar chart of VADER scores across Overall, BTC, ETH, DeFi."""
+    cats = sentiment_data["category_scores"]
+    labels = ["DeFi", "ETH", "BTC", "Overall"]
+    scores = [
+        float(cats["DeFi"]["score"]),
+        float(cats["ETH"]["score"]),
+        float(cats["BTC"]["score"]),
+        float(sentiment_data["overall_score"]),
+    ]
+    colors = [
+        "#10B981" if s >= 0.05 else "#EF4444" if s <= -0.05 else "#64748B"
+        for s in scores
+    ]
+
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=scores,
+                y=labels,
+                orientation="h",
+                marker_color=colors,
+                text=[f"{s:+.2f}" for s in scores],
+                textposition="outside",
+                textfont={"color": "#E2E8F0", "size": 11},
+                hovertemplate="%{y}: %{x:+.3f}<extra></extra>",
+            )
+        ]
+    )
+    fig.add_vline(x=0.0, line_color="#64748B", line_width=1.5)
+    fig.update_layout(
+        title="NLP Sentiment Score by Segment (-1 to +1)",
+        xaxis_title="VADER Compound Score",
+        xaxis_range=[-1.0, 1.0],
+    )
+    return _apply_fintech_plotly_theme(fig, show_legend=False, height=260)
+
+
+def _render_news_sentiment_section(sentiment_data: dict[str, Any]) -> None:
+    """Render Live Crypto News & NLP Sentiment Pulse overlay inside Tab 2."""
+    st.divider()
+    st.subheader("Live Crypto News & NLP Sentiment Pulse")
+
+    source_mode = "Cached Snapshot" if sentiment_data.get("is_fallback") else "Live RSS Feeds"
+    ts_label = _format_utc_timestamp(sentiment_data.get("fetched_at_utc"))
+    st.caption(
+        f"**{source_mode}** (`CoinDesk / Cointelegraph / Decrypt`) • "
+        f"**{sentiment_data['article_count']} headlines** scored "
+        f"({sentiment_data['bullish_count']} Bullish / {sentiment_data['neutral_count']} Neutral / "
+        f"{sentiment_data['bearish_count']} Bearish) • Updated: `{ts_label}`"
+    )
+
+    risk_alerts = sentiment_data.get("risk_alerts", [])
+    if risk_alerts:
+        alert_lines = [
+            f"- **[{a['source']}]** ({', '.join(a['matched_keywords'])}) — {a['title']}"
+            for a in risk_alerts[:3]
+        ]
+        st.warning(
+            "**Protocol / Market Tail-Risk Alerts Detected:**\n" + "\n".join(alert_lines)
+        )
+
+    cats = sentiment_data["category_scores"]
+    overall_score = float(sentiment_data["overall_score"])
+    overall_delta, overall_color = _format_sentiment_delta(
+        sentiment_data["overall_regime"], int(sentiment_data["article_count"])
+    )
+    btc_delta, btc_color = _format_sentiment_delta(
+        cats["BTC"]["regime"], int(cats["BTC"]["count"])
+    )
+    eth_delta, eth_color = _format_sentiment_delta(
+        cats["ETH"]["regime"], int(cats["ETH"]["count"])
+    )
+    defi_delta, defi_color = _format_sentiment_delta(
+        cats["DeFi"]["regime"], int(cats["DeFi"]["count"])
+    )
+
+    s1, s2, s3, s4 = st.columns(4)
+    s1.metric(
+        "Overall Sentiment",
+        f"{overall_score:+.2f}" if abs(overall_score) >= 0.005 else "0.00",
+        delta=overall_delta,
+        delta_color=overall_color,
+    )
+    s2.metric(
+        "BTC Sentiment",
+        f"{cats['BTC']['score']:+.2f}" if abs(cats["BTC"]["score"]) >= 0.005 else "0.00",
+        delta=btc_delta,
+        delta_color=btc_color,
+    )
+    s3.metric(
+        "ETH Sentiment",
+        f"{cats['ETH']['score']:+.2f}" if abs(cats["ETH"]["score"]) >= 0.005 else "0.00",
+        delta=eth_delta,
+        delta_color=eth_color,
+    )
+    s4.metric(
+        "DeFi Sentiment",
+        f"{cats['DeFi']['score']:+.2f}" if abs(cats["DeFi"]["score"]) >= 0.005 else "0.00",
+        delta=defi_delta,
+        delta_color=defi_color,
+    )
+
+    col_bar, col_overlay = st.columns([1.45, 1.0])
+    with col_bar:
+        st.plotly_chart(
+            _build_sentiment_bar_chart(sentiment_data),
+            width="stretch",
+            config=PLOTLY_CONFIG,
+        )
+    with col_overlay:
+        suggested_pct = int(sentiment_data["suggested_price_change_pct"])
+        st.markdown("##### Behavioral Scenario Overlay")
+        st.metric(
+            "Suggested Price Move",
+            f"{suggested_pct:+d}%" if suggested_pct != 0 else "0%",
+            delta="Opt-in stress scenario",
+            delta_color="off",
+        )
+        st.caption(
+            "Maps aggregate VADER sentiment (`round(clamp(score × 40, -30, +30))`) "
+            "to the sidebar volatile-price slider without altering core APY, IL, Sharpe, or MPT math."
+        )
+        st.button(
+            "Apply Sentiment to Price Slider",
+            on_click=_apply_sentiment_to_price_slider,
+            args=(suggested_pct,),
+            width="stretch",
+        )
+
+    selected_cat = st.selectbox(
+        "Filter Headlines by Category",
+        options=["All", "BTC", "ETH", "DeFi", "Macro / Crypto"],
+        key="news_sentiment_category_filter",
+    )
+    scored_articles = sentiment_data.get("scored_articles", [])
+    if selected_cat != "All":
+        filtered_articles = [
+            a
+            for a in scored_articles
+            if a.get("category") == selected_cat or selected_cat in (a.get("matched_categories") or [])
+        ]
+    else:
+        filtered_articles = scored_articles
+
+    if filtered_articles:
+        news_df = pd.DataFrame(
+            [
+                {
+                    "Source": a.get("source", ""),
+                    "Category": a.get("category", ""),
+                    "Sentiment": a.get("sentiment", ""),
+                    "Score": float(a.get("score", 0.0)),
+                    "Headline": a.get("title", ""),
+                    "Published": a.get("published_display", ""),
+                    "Link": a.get("link", ""),
+                }
+                for a in filtered_articles[:20]
+            ]
+        )
+        st.dataframe(
+            news_df,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Score": st.column_config.NumberColumn(format="%.3f"),
+                "Link": st.column_config.LinkColumn("Link", display_text="Read"),
+            },
+        )
+    else:
+        st.info("No headlines matched the selected category filter.")
+
+    with st.expander("NLP Methodology & Academic Disclosure", expanded=False):
+        st.markdown(
+            """
+- **VADER Sentiment Engine:** Uses *VADER (Valence Aware Dictionary and sEntiment Reasoner)* — Hutto & Gilbert (2014) — via `vaderSentiment`, outputting normalized compound polarity in `[-1.0, +1.0]` (`Bullish >= +0.05`, `Bearish <= -0.05`, otherwise `Neutral`).
+- **Transparent DeFi Lexicon (`CRYPTO_LEXICON`):** Augments VADER with crypto/DeFi-specific risk and flow terms (`hack`, `exploit`, `depeg`, `drained`, `insolvency`, `bankrupt`, `slashing`, `liquidation`, `rugpull`, `lawsuit`, `outflow`, `plunge`, `crash`, `inflow`, `approval`, `adoption`, `institutional`, `upgrade`, `rally`, `surge`, `audited`).
+- **Behavioral Risk Overlay Only:** This NLP module is strictly a behavioral risk and scenario overlay. All core on-chain APY, Impermanent Loss, 180-day Historical Backtest, Sharpe Ratio, and Markowitz MPT calculations remain **100% independent and unmutated**.
+            """
+        )
+
+
 def _render_tab_2(
     option: StrategyOption,
     record: dict[str, Any],
     sim: dict[str, Any],
     prices_df: pd.DataFrame,
     params: dict[str, Any],
+    sentiment_data: dict[str, Any],
 ) -> None:
     """Render Tab 2: Risk & IL Lab."""
     st.caption(
@@ -1165,6 +1372,8 @@ def _render_tab_2(
             st.markdown(f"**Selected Protocol Breakdown ({option.protocol} — {option.chain}):**")
             for factor in risk_info["breakdown"]:
                 st.markdown(f"- {factor}")
+
+    _render_news_sentiment_section(sentiment_data)
 
 
 def _build_comparison_dataframe(
@@ -1881,6 +2090,7 @@ def main() -> None:
     force_refresh = bool(st.session_state.pop("force_live_refresh", False))
     snapshot = load_protocol_data(force_refresh=force_refresh)
     prices_df = load_historical_prices(force_refresh=force_refresh)
+    sentiment_data = load_crypto_news_sentiment()
 
     _render_status_banner(snapshot)
     params = _render_sidebar()
@@ -1925,7 +2135,7 @@ def main() -> None:
         _render_tab_1(option, record, sim, backtest, params)
 
     with tab2:
-        _render_tab_2(option, record, sim, prices_df, params)
+        _render_tab_2(option, record, sim, prices_df, params, sentiment_data)
 
     with tab3:
         _render_tab_3(comp_df, params)

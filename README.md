@@ -13,7 +13,7 @@ This v2 Pro Edition pulls live on-chain smart contract rates and public DeFi API
 Key capabilities:
 - **Sidebar One-Click Stress-Test Presets:** Instant `Crash (-50%)`, `Sideways (0%)`, and `Bull (+100%)` scenario buttons adjusting price moves, `COMP` reward sensitivity, and chain-specific gas costs.
 - **Tab 1 — ROI & Yield Simulator (Forward + 180-Day Backtest):** Switch between **Forward Scenario Projection** (daily compounding, COMP rewards, LP fees vs. IL, gas erosion) and **180-Day Historical Backtest (Real Market Replay)** with realized Sharpe, peak-to-trough underwater drawdown chart, and outperformance vs. BTC HODL.
-- **Tab 2 — Risk & Impermanent Loss Lab:** Computes 180-day annualized volatility (365-day crypto calendar, mapped to `BTC` for WBTC strategies and `50/50 BTC + USDC` for WBTC/USDC LP), Sharpe ratio (with a 1.5% stablecoin floor), 1–10 protocol risk score breakdown, interactive `-80%` to `+300%` Impermanent Loss curve (with optional Uniswap V3 concentrated approximation), and 30-day rolling volatility charts.
+- **Tab 2 — Risk & IL Lab:** Computes 180-day annualized volatility (365-day crypto calendar, mapped to `BTC` for WBTC strategies and `50/50 BTC + USDC` for WBTC/USDC LP), Sharpe ratio (with a 1.5% stablecoin floor), 1–10 protocol risk score breakdown, interactive `-80%` to `+300%` Impermanent Loss curve (with optional Uniswap V3 concentrated approximation), 30-day rolling volatility charts, and the **Live Crypto News & NLP Sentiment Pulse** risk overlay.
 - **Tab 3 — Protocol Comparison:** Benchmarks all 10 live strategies simultaneously in a sortable comparison table, interactive Risk-vs-Return TVL bubble plot, and automatic **Best Risk-Adjusted (Highest Sharpe)** vs. **Highest Raw Yield** callouts.
 - **Tab 4 — Live Blockchain Data & Export:** Displays live contract/API provenance, clarifies Ethereum `WBTC` (1:1 Bitcoin-backed ERC-20) and Polygon `USDC` vs. bridged `USDC.e` differences, and provides one-click exports for `simulation_results.csv`, `protocol_comparison.csv`, and print-ready **`defi_client_tearsheet.html`** (saveable as a 2-page PDF memo via browser `Ctrl+P`).
 - **Tab 5 — Portfolio Allocator (MPT):** Modern Portfolio Theory allocator with 3 one-click investor archetypes (**Conservative Yield**, **Balanced Growth**, **Crypto-Native Alpha**), custom 0–100% strategy weights, annualized covariance-adjusted portfolio volatility ($\sigma_p = \sqrt{w^T \Sigma w}$), diversification benefit, 5-asset correlation heatmap, allocation donut, and 180-day portfolio backtest vs. 100% BTC & 100% ETH HODL.
@@ -27,16 +27,18 @@ Key capabilities:
 | 1. Data Layer (src/fetchers/* + src/data_fetcher.py)                  |
 |    - On-chain RPC reads (Web3.py -> Alchemy Ethereum & Polygon)       |
 |    - Public APIs (Lido, GeckoTerminal, DefiLlama, CoinGecko Demo)     |
+|    - API-key-free Official RSS Feeds (CoinDesk, Cointelegraph, Decrypt)|
 |    - Automatic JSON/CSV cache fallback (data/protocol_snapshot.json,  |
-|      data/historical_prices.csv)                                      |
+|      data/historical_prices.csv, data/news_snapshot.json)             |
 +-----------------------------------+-----------------------------------+
                                     |
                                     v
 +-----------------------------------------------------------------------+
-| 2. Modeling Engine (src/models.py + src/report_generator.py)         |
+| 2. Modeling & NLP Engine (src/models.py, src/sentiment.py, report)   |
 |    - APR -> APY compounding, RAY & per-second rate conversions        |
 |    - Staking/Lending, Yield Farming, and 50/50 + V3 LP simulations    |
 |    - 180-day Empirical Backtest, Max Drawdown & Markowitz MPT engine  |
+|    - VADER + CRYPTO_LEXICON NLP sentiment & tail-risk alert scorer    |
 |    - Print-ready Client Investment Tear-Sheet HTML generator          |
 +-----------------------------------+-----------------------------------+
                                     |
@@ -65,6 +67,16 @@ Optional educational reference contract: [`contracts/YieldVaultSimulator.sol`](c
 | **Uniswap V3** | Polygon PoS | LP (0.05%) — `WETH / USDC.e (0.05%)` | GeckoTerminal v2 pool `0x45dDa9cb7c25131DF268515131f647d726f50608` (uses bridged PoS `USDC.e` `0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174`, unlike Aave V3 Polygon which uses native `USDC` `0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359`) |
 | **DefiLlama** | Cross-Chain | Protocol-Wide TVL (USD) | DefiLlama API (`api.llama.fi/tvl/{slug}` for `lido`, `aave`, `compound-finance`, `uniswap`) |
 | **CoinGecko** | Market Data | 180-day daily price history & `COMP`/`USDC` prices | CoinGecko Demo API (`BTC`, `ETH`, `USDC`, `POL`, `AAVE`, `COMP`, `UNI`) |
+| **Crypto RSS + VADER** | News & Sentiment | Live headline NLP & tail-risk alerts | Official RSS feeds (CoinDesk, Cointelegraph, Decrypt) + `vaderSentiment` (`src/fetchers/news_fetcher.py`, `src/sentiment.py`) |
+
+---
+
+## Live RSS + VADER NLP Sentiment Risk Overlay
+
+Inside **Tab 2 (`2. Risk & IL Lab`)**, [`src/fetchers/news_fetcher.py`](src/fetchers/news_fetcher.py) and [`src/sentiment.py`](src/sentiment.py) provide an API-key-free behavioral risk overlay:
+- **Official RSS Ingestion:** Parses up to 45 recent deduplicated headlines from **CoinDesk**, **Cointelegraph**, and **Decrypt** using Python's built-in `xml.etree.ElementTree`, auto-tagging each article as `BTC`, `ETH`, `DeFi`, or `Macro / Crypto` with automatic fallback to `data/news_snapshot.json`.
+- **Transparent VADER + Crypto Lexicon:** Uses *VADER* (Hutto & Gilbert, 2014) augmented with a documented `CRYPTO_LEXICON` (`hack`, `exploit`, `depeg`, `drained`, `insolvency`, `bankrupt`, `slashing`, `liquidation`, `rugpull`, `inflow`, `approval`, `adoption`, `audited`, etc.) to score polarity in `[-1.0, +1.0]` and surface protocol tail-risk alerts.
+- **Opt-In Behavioral Scenario Only:** Computes an optional `Suggested Price Move` (`round(clamp(score * 40, -30, +30))`) that users can apply to the sidebar price slider with one click — core on-chain APY, Impermanent Loss, Backtest, Sharpe, and Markowitz MPT formulas remain 100% independent and unmutated.
 
 ---
 

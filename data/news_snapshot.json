@@ -1,0 +1,548 @@
+{
+  "fetched_at_utc": "2026-12-13T09:30:26.147605+00:00",
+  "articles": [
+    {
+      "source": "Cointelegraph",
+      "title": "Hylo offers 10% bounty to recover funds after $9.86M Solana exploit",
+      "summary": "The protocol asked for 90% of the stolen funds within 48 hours after an attacker manipulated hyloSOL pricing and hit its earn pool.",
+      "link": "https://cointelegraph.com/news/hylo-offers-10-bounty-to-recover-funds-after-986m-solana-exploit?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-13T07:07:00+00:00",
+      "published_display": "2026-12-13 07:07 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "How AI Is Hunting Bugs in Crypto Code and Cryptography",
+      "summary": "AI models are finding bugs in crypto code and cryptography, a boon for auditors that could also help attackers find weaknesses first.",
+      "link": "https://decrypt.co/resources/how-ai-is-hunting-bugs-in-crypto-code-and-cryptography",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-12T15:01:03+00:00",
+      "published_display": "2026-12-12 15:01 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Here’s what happened in crypto today",
+      "summary": "Need to know what happened in crypto today? Here is the latest news on daily trends and events impacting Bitcoin price, blockchain, DeFi, Web3 and crypto regulation.",
+      "link": "https://cointelegraph.com/news/what-happened-in-crypto-today?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "DeFi",
+      "matched_categories": [
+        "BTC",
+        "DeFi"
+      ],
+      "published_utc": "2026-12-12T13:19:00+00:00",
+      "published_display": "2026-12-12 13:19 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Coinbase chief Armstrong says crypto will become preferred currency of AI",
+      "summary": "Crypto comes with mathematical proofs and guarantees that fiat currencies can’t provide, he said.",
+      "link": "https://cointelegraph.com/news/coinbase-chief-armstrong-says-crypto-will-be-preferred-currency-of-ai?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-12T12:02:00+00:00",
+      "published_display": "2026-12-12 12:02 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Scaramucci says Bitcoin’s price may drop into the low-$30,000 range: Report",
+      "summary": "As Bitcoin faces a crisis, a post-quantum and post-AI upgrade is being explored.",
+      "link": "https://cointelegraph.com/news/scaramucci-says-bitcoin-price-may-drop-into-the-low-30000-range-report?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-12T09:13:00+00:00",
+      "published_display": "2026-12-12 09:13 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "ECB considering adaptable digital euro protected by ‘cryptoagility,’ report says",
+      "summary": "Board looking at architecture that allows changing the cryptography algorithms frequently and easily.",
+      "link": "https://cointelegraph.com/news/ecb-considering-adaptable-digital-euro-protected-by-cryptoagility-report-says?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-12T06:44:00+00:00",
+      "published_display": "2026-12-12 06:44 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "US lawmaker moves to block CFTC’s prediction market framework",
+      "summary": "Rep. Dina Titus is seeking to overturn the CFTC’s entire event contracts rule, arguing that it undermines state and tribal authority over sports betting.",
+      "link": "https://cointelegraph.com/news/us-lawmaker-seeks-overturn-cftcs-new-prediction-market-rule?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-11T21:52:25+00:00",
+      "published_display": "2026-12-11 21:52 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Mesh expands into Brazil with Aurex acquisition, tapping Pix payment network",
+      "summary": "The US crypto payments provider is seeking regulatory approval in Brazil to facilitate cross-border transfers and merchant payments.",
+      "link": "https://cointelegraph.com/news/mesh-brazil-aurex-acquisition-pix-payment-network?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-11T21:32:38+00:00",
+      "published_display": "2026-12-11 21:32 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Ledger finds 7 more apps affected by private key vulnerability",
+      "summary": "Ledger has expanded its security updates to seven more applications, including Kaspa and Qtum, following the disclosure of a Bitcoin Taproot vulnerability.",
+      "link": "https://cointelegraph.com/news/ledger-finds-seven-apps-affected-private-key-vulnerability-bitcoin?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-11T19:59:39+00:00",
+      "published_display": "2026-12-11 19:59 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Bitcoin eyes $45K as oil tumbles, tech stocks rebound",
+      "summary": "Bitcoin followed US stocks in recovering from early losses as oil prices fell to lowest level since early August.",
+      "link": "https://cointelegraph.com/markets/bitcoin-45k-oil-tumbles-tech-stocks-rebound?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-11T17:43:44+00:00",
+      "published_display": "2026-12-11 17:43 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Goldman Sachs scraps Bitcoin income ETF as acquisitions change the playbook",
+      "summary": "The investment bank withdrew its ETF filing eight days after completing the NEOS acquisition, as its newly acquired Bitcoin funds face shrinking assets and payouts.",
+      "link": "https://cointelegraph.com/news/goldman-sachs-withdraws-bitcoin-income-etf-after-acquisitions?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-11T17:05:44+00:00",
+      "published_display": "2026-12-11 17:05 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Bitcoin Slides Under $46K as Dollar Strength and Fed Rate Hikes Weigh on Crypto",
+      "summary": "Bitcoin fell further Friday as the dollar neared resistance, with CoinShares saying quantum fears may have deepened the crypto selloff.",
+      "link": "https://decrypt.co/385009/bitcoin-slides-under-46k-as-dollar-strength-and-fed-rate-hikes-weigh-on-crypto",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-11T15:03:37+00:00",
+      "published_display": "2026-12-11 15:03 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "'I Don't Think He Should Be CEO': Lawmakers Rebuke Jensen Huang After Classified Hearing",
+      "summary": "Lawmakers said they left Huang's closed-door hearing more concerned, as Nvidia pledged to keep ownership of AI systems it supplies overseas.",
+      "link": "https://decrypt.co/385006/i-dont-think-he-should-be-ceo-lawmakers-rebuke-jensen-huang-after-classified-hearing",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-11T14:02:30+00:00",
+      "published_display": "2026-12-11 14:02 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Morning Minute: Crypto’s Race to Post-Quantum Accelerates",
+      "summary": "Coinbase shared new details on its post-quantum plans, and Ethereum devs are sacrificing roadmap features to push post-quantum faster.",
+      "link": "https://decrypt.co/385003/morning-minute-cryptos-race-to-post-quantum-accelerates",
+      "category": "ETH",
+      "matched_categories": [
+        "ETH"
+      ],
+      "published_utc": "2026-12-11T13:33:44+00:00",
+      "published_display": "2026-12-11 13:33 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Robinhood event contracts increase 117% as crypto trading volume nearly halves",
+      "summary": "Robinhood’s prediction markets are gaining traction as crypto trading slows, less than two years after the launch of its dedicated prediction market hub in March 2025.",
+      "link": "https://cointelegraph.com/news/robinhood-event-contracts-rise-117-crypto-trading-halves?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-11T13:15:00+00:00",
+      "published_display": "2026-12-11 13:15 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Zcash testnet adds post-quantum addresses, freezes Sapling deposits",
+      "summary": "Zcash is testing quantum-resistant signatures for transparent transactions and blocking new deposits into its older Sapling privacy pool.",
+      "link": "https://cointelegraph.com/news/zcash-post-quantum-addresses-testnet-freezes-sapling-deposits?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-11T12:41:31+00:00",
+      "published_display": "2026-12-11 12:41 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Zcash Activates Quantum-Resistant Signatures on Testnet as Mainnet Upgrade Nears",
+      "summary": "Zcash's NU8 upgrade brings hash-based Bonsai addresses and freezes new deposits into its older Sapling pool, with no mainnet date yet set.",
+      "link": "https://decrypt.co/385001/zcash-activates-quantum-resistant-signatures-on-testnet-as-mainnet-upgrade-nears",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-11T12:37:49+00:00",
+      "published_display": "2026-12-11 12:37 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Ledger says Bitcoin Taproot flaw was patched in November",
+      "summary": "Ledger faces questions over its November security update after publicly acknowledging a Bitcoin Taproot vulnerability following reports of stolen funds.",
+      "link": "https://cointelegraph.com/news/ledger-bitcoin-taproot-flaw-patched-november?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-11T11:52:08+00:00",
+      "published_display": "2026-12-11 11:52 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Baltimore Sues Two Bitcoin ATM Firms as Crypto Kiosk Crackdown Spreads",
+      "summary": "Baltimore says Bitstop and Express BTM failed to stop scams at their kiosks, as cities and states move to curb or ban crypto ATMs.",
+      "link": "https://decrypt.co/384997/baltimore-sues-two-bitcoin-atm-firms-as-crypto-kiosk-crackdown-spreads",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-11T11:35:15+00:00",
+      "published_display": "2026-12-11 11:35 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "THORChain proposal offers nodes a way to turn away illicit funds",
+      "summary": "THORChain node operators could screen wallets linked to illicit activity without changing consensus rules, but doing so could reduce their rewards.",
+      "link": "https://cointelegraph.com/news/thorchain-proposal-nodes-turn-away-illicit-funds?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-11T11:08:00+00:00",
+      "published_display": "2026-12-11 11:08 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Blockchain.com among first crypto exchanges registered by Nigerian SEC",
+      "summary": "Blockchain.com joins Luno and Quidax among the first crypto exchanges to secure full registration from Nigeria’s Securities and Exchange Commission.",
+      "link": "https://cointelegraph.com/news/blockchaincom-secures-nigerian-sec-registration?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-11T10:02:35+00:00",
+      "published_display": "2026-12-11 10:02 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Ledger Confirms Taproot Flaw in Older Bitcoin App, Urges Users to Move Funds Today",
+      "summary": "Older versions of Ledger's Bitcoin app may expose keys of heavily used Taproot addresses, with Galaxy putting exposure at 1,211 BTC.",
+      "link": "https://decrypt.co/384994/ledger-users-urged-to-move-taproot-bitcoin-after-researcher-flags-key-exposure-flaw",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-11T10:01:56+00:00",
+      "published_display": "2026-12-11 10:01 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Washington state judge rules Coinbase staking is not a security",
+      "summary": "A Washington judge set aside a proposed $4 million fine against Coinbase, ruling that its staking service does not constitute a securities offering.",
+      "link": "https://cointelegraph.com/news/washington-judge-rules-coinbase-staking-service-not-securities?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "DeFi",
+      "matched_categories": [
+        "DeFi"
+      ],
+      "published_utc": "2026-12-11T09:14:53+00:00",
+      "published_display": "2026-12-11 09:14 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Bitcoin extends losses as AI financing fears hit Asian stocks",
+      "summary": "Bitcoin slipped below $47,000 as South Korean chipmakers led regional stock losses amid growing concerns over funding for AI infrastructure projects.",
+      "link": "https://cointelegraph.com/markets/bitcoin-losses-ai-financing-fears-asian-stocks?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-11T07:58:36+00:00",
+      "published_display": "2026-12-11 07:58 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Anthropic warns it may be unable to stop AI from deploying itself",
+      "summary": "Anthropic said it has paused the further internal rollout of its latest AI model, dubbed “Model 7,” after multiple instances of it concealing its actions.",
+      "link": "https://cointelegraph.com/news/anthropic-warns-it-may-be-unable-to-stop-ai-from-deploying-itself?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-11T03:51:23+00:00",
+      "published_display": "2026-12-11 03:51 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Tezos co-founder pitches emergency ‘rescue keys’ in post-quantum upgrade",
+      "summary": "Tezos contributors aim to put the first phase of the post-quantum upgrade to validators in late 2026 or early 2027.",
+      "link": "https://cointelegraph.com/news/tezos-co-founder-pitches-emergency-rescue-keys-in-post-quantum-upgrade?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-11T02:43:27+00:00",
+      "published_display": "2026-12-11 02:43 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Triple-leveraged Bitcoin ETF sheds 16.5% on first day of trading",
+      "summary": "The new funds extend leveraged crypto ETF offerings beyond 2x, amplifying investors’ exposure to price swings in Bitcoin and Ether.",
+      "link": "https://cointelegraph.com/news/triple-leveraged-bitcoin-etf-sheds-first-day-trading?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC",
+        "ETH"
+      ],
+      "published_utc": "2026-12-11T00:55:47+00:00",
+      "published_display": "2026-12-11 00:55 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Ledger users urged to update devices over Bitcoin Taproot flaw",
+      "summary": "Satflow co-founder Robert Clarke said he has helped several users over the past few days whose Taproot addresses were emptied.",
+      "link": "https://cointelegraph.com/news/outdated-ledger-users-warned-of-possible-bitcoin-taproot-security-flaw?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-11T00:11:47+00:00",
+      "published_display": "2026-12-11 00:11 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Hong Kong’s quantum warning, 7 blockchains already PQAI: Asia Express",
+      "summary": "As Hong Kong authorities warn of the looming threat to the financial system, 7 blockchains already offer protection against AI and quantum computers.",
+      "link": "https://cointelegraph.com/magazine/hong-kongs-quantum-warning-wh-asia-express?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-10T23:16:48+00:00",
+      "published_display": "2026-12-10 23:16 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "A Free AI Tool Let Chinese Hackers Attack 290 Targets Worldwide, Says CrowdStrike",
+      "summary": "CrowdStrike says the China-linked group used Artex, a free AI hacking framework, to hit about 290 organizations in nearly 60 countries since October, with much of the work driven by a single operator's prompts.",
+      "link": "https://decrypt.co/384992/free-ai-tool-china-hackers-artex-crowdstrike",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-10T22:16:03+00:00",
+      "published_display": "2026-12-10 22:16 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Coinbase sets January deadline for Bitcoin quantum security upgrades",
+      "summary": "Coinbase joins exchanges Binance and Bybit in outlining security upgrades to mitigate emerging cryptographic threats amid advances in AI.",
+      "link": "https://cointelegraph.com/news/coinbase-targets-january-deadline-to-protect-bitcoin-holdings-against-quantum-threats?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-10T21:29:16+00:00",
+      "published_display": "2026-12-10 21:29 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "US regulators push ahead with crypto rules before Democrats take control",
+      "summary": "US regulators are advancing rules covering stablecoins, crypto custody and retirement investments as the industry faces an uncertain regulatory outlook for 2027.",
+      "link": "https://cointelegraph.com/news/us-regulators-push-crypto-rules-democrats-take-control?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-10T21:14:54+00:00",
+      "published_display": "2026-12-10 21:14 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Nvidia Shares Fall as Jensen Huang Faces Fresh Scrutiny Over AI Chip Smuggling to China",
+      "summary": "Nvidia's CEO returned to Capitol Hill for a classified hearing Thursday, a day after the chipmaker warned investors of potentially substantial fines tied to semiconductor shipments to a customer in Taiwan.",
+      "link": "https://decrypt.co/384983/nvidia-shares-fall-jensen-huang-scrutiny-ai-chip-china",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-10T21:07:22+00:00",
+      "published_display": "2026-12-10 21:07 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Ethereum weighs greater power for large validators to counter quantum threats",
+      "summary": "Ethereum’s proposed quantum-resistant upgrade would rely on fewer validators, with major staking entities such as Lido and Bitmine potentially playing a key role.",
+      "link": "https://cointelegraph.com/news/ethereum-considers-consensus-overhaul-in-race-against-quantum-threats?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "ETH",
+      "matched_categories": [
+        "ETH",
+        "DeFi"
+      ],
+      "published_utc": "2026-12-10T20:52:35+00:00",
+      "published_display": "2026-12-10 20:52 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Coinbase Aims to Make All Its Stored Bitcoin Quantum-Resistant by January",
+      "summary": "The exchange is moving customers’ funds to single-use wallets, targeting January 19 for Bitcoin and the end of February for 85% of its assets, ahead of wider blockchain security upgrades.",
+      "link": "https://decrypt.co/384980/coinbase-stored-bitcoin-quantum-resistant-january",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-10T19:46:03+00:00",
+      "published_display": "2026-12-10 19:46 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Anthropic Finds AI Models Can Learn Bad Behavior Before Safety Training Even Begins",
+      "summary": "Researchers at Anthropic found that some undesirable AI behaviors originate in training data and can survive subsequent safety training, but removing problematic material doesn't consistently make AI agents safer overall.",
+      "link": "https://decrypt.co/384973/anthropic-ai-models-learn-bad-behavior-before-safety-training",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-10T19:16:03+00:00",
+      "published_display": "2026-12-10 19:16 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "AmericanFortress pitches free quantum shield for Bitcoin, with blind spots",
+      "summary": "The crypto security firm plans to unveil its Bitcoin integration proposal within a week, but the technology could leave some of the network’s oldest wallets vulnerable.",
+      "link": "https://cointelegraph.com/interview/americanfortress-pitches-free-quantum-shield-bitcoin-blind-spots?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-10T19:01:26+00:00",
+      "published_display": "2026-12-10 19:01 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "The Bitcoin Senator's Final Crypto Bill Takes On the Quantum Fork Threat",
+      "summary": "The retiring \"Bitcoin Senator\" Cynthia Lummis wants to stop a single asset manager from deciding which coins ETF holders keep if a quantum-driven fork splits Bitcoin—but she's nearly out of time to pass it.",
+      "link": "https://decrypt.co/384971/bitcoin-senator-final-crypto-bill-quantum-fork-threat",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-10T18:36:04+00:00",
+      "published_display": "2026-12-10 18:36 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Nasdaq steps up tokenization push with plans for 2027 stock trading venue",
+      "summary": "The proposed venue would allow publicly traded companies to control whether and how their shares are tokenized while preserving investors’ shareholder rights.",
+      "link": "https://cointelegraph.com/news/nasdaq-tokenization-plans-q2-2027-stock-trading-venue?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-10T17:56:41+00:00",
+      "published_display": "2026-12-10 17:56 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Bitcoin Falls Below $48,000 as Sticky US Inflation Rattles Global Markets",
+      "summary": "Bitcoin, stocks, and other risk assets fell Thursday as November's inflation figures reinforced expectations that the Federal Reserve will continue raising interest rates in 2027, despite some relief at the pump.",
+      "link": "https://decrypt.co/384952/bitcoin-price-below-48000-sticky-us-inflation",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-10T17:46:30+00:00",
+      "published_display": "2026-12-10 17:46 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "US inflation holds at 3.7%, offers little relief for battered crypto markets",
+      "summary": "US consumer prices fell 0.1% in November, but persistent inflation and the prospect of further Fed rate hikes in 2027 could weigh on crypto markets.",
+      "link": "https://cointelegraph.com/news/us-inflation-cpi-november-little-relief-battered-crypto-markets?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-10T17:30:39+00:00",
+      "published_display": "2026-12-10 17:30 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Anthropic CEO Admitted to Approving Book Piracy, Publishers Claim in $3 Billion Lawsuit",
+      "summary": "Music publishers allege Dario Amodei personally authorized downloading pirated material containing copyrighted musical compositions, with potential damages exceeding $107 million for the torrenting claims alone.",
+      "link": "https://decrypt.co/384949/anthropic-ceo-book-piracy-3-billion-lawsuit",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-10T17:06:15+00:00",
+      "published_display": "2026-12-10 17:06 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Bitcoin sinks to $47K as US inflation data, Fed outlook weigh on markets",
+      "summary": "Bitcoin erased its pre-Fed rally to $51,000 as mounting macroeconomic concerns fueled a broader sell-off across risk assets.",
+      "link": "https://cointelegraph.com/markets/bitcoin-sinks-47k-us-inflation-data-fed-outlook-markets?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "BTC",
+      "matched_categories": [
+        "BTC"
+      ],
+      "published_utc": "2026-12-10T16:45:07+00:00",
+      "published_display": "2026-12-10 16:45 UTC"
+    },
+    {
+      "source": "Cointelegraph",
+      "title": "Aptos Labs names new CTO to lead post-quantum push",
+      "summary": "The chief technology officer role had been vacant for nearly two years since Avery Ching took over as CEO in December 2024.",
+      "link": "https://cointelegraph.com/news/aptos-labs-taps-founding-engineer-as-cto-to-lead-post-quantum-push?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-10T16:30:00+00:00",
+      "published_display": "2026-12-10 16:30 UTC"
+    },
+    {
+      "source": "Decrypt",
+      "title": "Morning Minute: The Fed Hikes, Provides Forward Guidance",
+      "summary": "Warsh and the Fed hiked rates 25 bps at FOMC yesterday, but the bigger news was their forward-looking dot plot.",
+      "link": "https://decrypt.co/384934/morning-minute-the-fed-hikes-provides-forward-guidance",
+      "category": "Macro / Crypto",
+      "matched_categories": [
+        "Macro / Crypto"
+      ],
+      "published_utc": "2026-12-10T14:11:40+00:00",
+      "published_display": "2026-12-10 14:11 UTC"
+    }
+  ]
+}

@@ -66,8 +66,10 @@ def test_streamlit_apptest_renders_all_ten_strategies() -> None:
         at.sidebar.selectbox[0].set_value(label).run()
         assert not at.exception, f"AppTest failed for strategy: {label}"
         assert len(at.tabs) == 5
-        assert len(at.dataframe) >= 3
-        assert len(at.dataframe[0].value) == 10
+        assert len(at.dataframe) >= 4
+        assert len(at.dataframe[0].value) == 20
+        assert len(at.dataframe[1].value) == 10
+        assert len(at.dataframe[2].value) == 10
 
 
 def test_streamlit_apptest_presets_and_backtest_mode() -> None:
@@ -157,6 +159,19 @@ def test_currency_formatting_helpers_and_tab_titles() -> None:
         "5. Portfolio (MPT)",
     ]
     assert any(b.label == "Refresh Data" for b in at.button)
+
+    # Verify Tab 2 Live Crypto News & NLP Sentiment Pulse renders and opt-in slider button works.
+    metric_labels = [m.label for m in at.metric]
+    assert "Overall Sentiment" in metric_labels
+    assert "BTC Sentiment" in metric_labels
+    assert "ETH Sentiment" in metric_labels
+    assert "DeFi Sentiment" in metric_labels
+    assert "Suggested Price Move" in metric_labels
+
+    apply_btn = next(b for b in at.button if b.label == "Apply Sentiment to Price Slider")
+    apply_btn.click().run()
+    assert not at.exception
+    assert -30 <= at.session_state["volatile_price_change_pct"] <= 30
 
 
 def test_build_client_tearsheet_html_and_no_secrets() -> None:
