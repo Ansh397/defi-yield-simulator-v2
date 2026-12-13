@@ -25,6 +25,18 @@ def _esc(value: Any) -> str:
     return html.escape(str(value), quote=True)
 
 
+def _fmt_usd(val: float) -> str:
+    """Format a USD amount with minus sign before '$' when negative."""
+    rounded = round(float(val), 2)
+    return f"-${abs(rounded):,.2f}" if rounded < 0 else f"${abs(rounded):,.2f}"
+
+
+def _fmt_signed_usd(val: float) -> str:
+    """Format a signed USD delta with '+'/'-' before '$'."""
+    rounded = round(float(val), 2)
+    return f"-${abs(rounded):,.2f}" if rounded < 0 else f"+${abs(rounded):,.2f}"
+
+
 def build_client_tearsheet_html(
     snapshot: dict[str, Any],
     strategy_label: str,
@@ -387,13 +399,13 @@ def build_client_tearsheet_html(
       <div class="kpi-grid kpi-grid-5">
         <div class="kpi-card">
           <div class="kpi-label">Projected Final Value</div>
-          <div class="kpi-value">${sim['final_value']:,.2f}</div>
-          <div class="kpi-sub">vs HODL: ${sim['final_value'] - sim['hodl_final_value']:+,.2f}</div>
+          <div class="kpi-value">{_fmt_usd(sim['final_value'])}</div>
+          <div class="kpi-sub">vs HODL: {_fmt_signed_usd(sim['final_value'] - sim['hodl_final_value'])}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Net Profit (USD)</div>
-          <div class="kpi-value">${sim['net_profit']:,.2f}</div>
-          <div class="kpi-sub">After ${gas_fee:,.2f} gas</div>
+          <div class="kpi-value">{_fmt_usd(sim['net_profit'])}</div>
+          <div class="kpi-sub">After {_fmt_usd(gas_fee)} gas</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Total ROI (%)</div>
@@ -416,8 +428,8 @@ def build_client_tearsheet_html(
       <div class="kpi-grid kpi-grid-5">
         <div class="kpi-card">
           <div class="kpi-label">Backtest Final Value</div>
-          <div class="kpi-value">${backtest['final_value']:,.2f}</div>
-          <div class="kpi-sub">vs HODL: ${backtest['vs_hodl_usd']:+,.2f}</div>
+          <div class="kpi-value">{_fmt_usd(backtest['final_value'])}</div>
+          <div class="kpi-sub">vs HODL: {_fmt_signed_usd(backtest['vs_hodl_usd'])}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Realized Return</div>
@@ -436,8 +448,8 @@ def build_client_tearsheet_html(
         </div>
         <div class="kpi-card">
           <div class="kpi-label">vs. BTC HODL</div>
-          <div class="kpi-value">${backtest['vs_btc_usd']:+,.2f}</div>
-          <div class="kpi-sub">BTC Final: ${backtest['btc_final_value']:,.2f}</div>
+          <div class="kpi-value">{_fmt_signed_usd(backtest['vs_btc_usd'])}</div>
+          <div class="kpi-sub">BTC Final: {_fmt_usd(backtest['btc_final_value'])}</div>
         </div>
       </div>
     </section>

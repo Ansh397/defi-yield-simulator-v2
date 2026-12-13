@@ -110,9 +110,9 @@ def test_streamlit_apptest_presets_and_backtest_mode() -> None:
         at.sidebar.selectbox[0].set_value(label).run()
         assert not at.exception, f"Backtest AppTest failed for strategy: {label}"
         metric_labels = [m.label for m in at.metric]
-        assert "Backtest Final Value (USD)" in metric_labels
-        assert "Max Drawdown (%)" in metric_labels
-        assert "Outperformance vs. BTC HODL (USD)" in metric_labels
+        assert "Backtest Value" in metric_labels
+        assert "Max Drawdown" in metric_labels
+        assert "vs. BTC HODL" in metric_labels
 
 
 def test_streamlit_apptest_tab5_mpt_presets() -> None:
@@ -132,10 +132,31 @@ def test_streamlit_apptest_tab5_mpt_presets() -> None:
                 expected_weights.get(opt.label, 0.0), abs=1e-9
             )
         metric_labels = [m.label for m in at.metric]
-        assert "Projected Portfolio Value (USD)" in metric_labels
-        assert "Covariance-Adjusted Volatility (%)" in metric_labels
-        assert "Portfolio Sharpe Ratio" in metric_labels
-        assert "Diversification Benefit (% Vol Saved)" in metric_labels
+        assert "Portfolio Value" in metric_labels
+        assert "Portfolio Vol (MPT)" in metric_labels
+        assert "Portfolio Sharpe" in metric_labels
+        assert "Vol Saved (MPT)" in metric_labels
+
+
+def test_currency_formatting_helpers_and_tab_titles() -> None:
+    """Verify signed USD helpers never output '$+'/'$-' and all 5 tab titles stay concise."""
+    assert dashboard_app.format_signed_usd(64.8) == "+$64.80"
+    assert dashboard_app.format_signed_usd(-33.71) == "-$33.71"
+    assert dashboard_app.format_signed_usd(-0.0001) == "+$0.00"
+    assert dashboard_app.format_usd(-14.98) == "-$14.98"
+    assert dashboard_app.format_usd(1000.0) == "$1,000.00"
+
+    at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30)
+    at.run()
+    assert not at.exception
+    assert [t.label for t in at.tabs] == [
+        "1. Yield Simulator",
+        "2. Risk & IL Lab",
+        "3. Protocol Matrix",
+        "4. Live Data & Export",
+        "5. Portfolio (MPT)",
+    ]
+    assert any(b.label == "Refresh Data" for b in at.button)
 
 
 def test_build_client_tearsheet_html_and_no_secrets() -> None:

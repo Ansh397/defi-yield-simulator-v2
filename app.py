@@ -31,12 +31,117 @@ from src.models import (
 from src.report_generator import build_client_tearsheet_html
 
 st.set_page_config(
-    page_title="DeFi Yield & Risk Simulator",
+    page_title="DeFi Yield & Risk Simulator (v2 Pro)",
     page_icon="📊",
     layout="wide",
 )
 
 DAYS_PER_YEAR = 365
+PLOTLY_CONFIG: dict[str, Any] = {"displayModeBar": "hover", "displaylogo": False}
+
+
+def _apply_fintech_plotly_theme(
+    fig: go.Figure,
+    *,
+    show_legend: bool = True,
+    height: int | None = None,
+) -> go.Figure:
+    """Apply dark FinTech chart styling, subtle gridlines, and bottom legend below plot."""
+    layout_kwargs: dict[str, Any] = {
+        "template": "plotly_dark",
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "#111827",
+        "font": {
+            "family": "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+            "color": "#E2E8F0",
+        },
+        "hoverlabel": {
+            "bgcolor": "#1E293B",
+            "bordercolor": "#334155",
+            "font": {"color": "#F8FAFC", "size": 12},
+        },
+        "margin": {"l": 24, "r": 24, "t": 64, "b": 72 if show_legend else 40},
+    }
+    if show_legend:
+        layout_kwargs["showlegend"] = True
+        layout_kwargs["legend"] = {
+            "orientation": "h",
+            "yanchor": "top",
+            "y": -0.22,
+            "xanchor": "center",
+            "x": 0.5,
+        }
+    else:
+        layout_kwargs["showlegend"] = False
+    if height is not None:
+        layout_kwargs["height"] = height
+
+    fig.update_layout(**layout_kwargs)
+    fig.update_xaxes(gridcolor="#1F2937", zerolinecolor="#1F2937")
+    fig.update_yaxes(gridcolor="#1F2937", zerolinecolor="#1F2937")
+    return fig
+
+
+def format_usd(val: float) -> str:
+    """Format a USD amount with sign before the dollar symbol (e.g., '$1,000.00' or '-$14.98')."""
+    rounded = round(float(val), 2)
+    if rounded < 0:
+        return f"-${abs(rounded):,.2f}"
+    return f"${abs(rounded):,.2f}"
+
+
+def format_signed_usd(val: float) -> str:
+    """Format a signed USD delta with sign before '$' (e.g., '+$64.80' or '-$33.71')."""
+    rounded = round(float(val), 2)
+    if rounded < 0:
+        return f"-${abs(rounded):,.2f}"
+    return f"+${abs(rounded):,.2f}"
+
+
+def _inject_executive_css() -> None:
+    """Inject cohesive dark FinTech CSS for KPI cards, tighter header spacing, and clean tabs."""
+    st.markdown(
+        """
+        <style>
+        section.main .block-container,
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 1.4rem;
+            padding-bottom: 2rem;
+        }
+        [data-testid="stMetric"] {
+            background-color: #111827;
+            border: 1px solid #1F2937;
+            border-radius: 10px;
+            padding: 14px 16px;
+        }
+        [data-testid="stMetricLabel"] > div {
+            color: #94A3B8;
+            font-weight: 600;
+            font-size: 0.85rem;
+        }
+        [data-testid="stMetricValue"] {
+            color: #F8FAFC;
+            font-variant-numeric: tabular-nums;
+        }
+        [data-baseweb="tab-list"] {
+            gap: 0.5rem;
+            border-bottom: 1px solid #1F2937;
+            padding-bottom: 0.25rem;
+        }
+        [data-baseweb="tab"] {
+            padding: 0.45rem 0.85rem;
+            border-radius: 6px 6px 0 0;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        [data-baseweb="tab"][aria-selected="true"] {
+            color: #10B981;
+            border-bottom: 2px solid #10B981;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 @dataclass(frozen=True)
@@ -219,7 +324,7 @@ def _render_status_banner(snapshot: dict[str, Any]) -> None:
     data_source = snapshot.get("data_source", "Cached")
     fetched_label = _format_utc_timestamp(snapshot.get("fetched_at"))
 
-    col_banner, col_btn = st.columns([5, 1])
+    col_banner, col_btn = st.columns([4.8, 1.2])
     with col_banner:
         if data_source == "Live":
             st.success(f"**Live On-Chain & API Data** — Last updated: `{fetched_label}`")
@@ -228,7 +333,7 @@ def _render_status_banner(snapshot: dict[str, Any]) -> None:
                 f"**Cached Fallback Mode** (`{data_source}`) — Snapshot timestamp: `{fetched_label}`"
             )
     with col_btn:
-        if st.button("Refresh Live Data", width="stretch"):
+        if st.button("Refresh Data", width="stretch"):
             st.cache_data.clear()
             st.session_state["force_live_refresh"] = True
             st.rerun()
@@ -255,6 +360,7 @@ def _apply_stress_preset(
 def _render_sidebar() -> dict[str, Any]:
     """Render sidebar simulation controls and return user-selected parameters."""
     st.sidebar.header("Simulation Controls")
+    st.sidebar.markdown("### 1. Protocol & Strategy")
 
     if "selected_strategy_label" not in st.session_state:
         st.session_state["selected_strategy_label"] = STRATEGY_OPTIONS[0].label
@@ -267,29 +373,29 @@ def _render_sidebar() -> dict[str, Any]:
     )
     option = OPTION_BY_LABEL[selected_label]
 
-    st.sidebar.markdown("**Quick Stress-Test Presets**")
-    p_col1, p_col2, p_col3 = st.sidebar.columns(3)
-    with p_col1:
-        st.button(
-            "Crash (-50%)",
-            on_click=_apply_stress_preset,
-            args=("Crash (-50%)", -50, -50, 40.0, 0.50),
-            width="stretch",
-        )
-    with p_col2:
-        st.button(
-            "Sideways (0%)",
-            on_click=_apply_stress_preset,
-            args=("Sideways (0%)", 0, 0, 15.0, 0.10),
-            width="stretch",
-        )
-    with p_col3:
-        st.button(
-            "Bull (+100%)",
-            on_click=_apply_stress_preset,
-            args=("Bull (+100%)", 100, 50, 25.0, 0.25),
-            width="stretch",
-        )
+    st.sidebar.divider()
+    st.sidebar.markdown("### 2. Stress-Test Presets")
+    st.sidebar.button(
+        "Crash (-50%)",
+        on_click=_apply_stress_preset,
+        args=("Crash (-50%)", -50, -50, 40.0, 0.50),
+        width="stretch",
+    )
+    st.sidebar.button(
+        "Sideways (0%)",
+        on_click=_apply_stress_preset,
+        args=("Sideways (0%)", 0, 0, 15.0, 0.10),
+        width="stretch",
+    )
+    st.sidebar.button(
+        "Bull (+100%)",
+        on_click=_apply_stress_preset,
+        args=("Bull (+100%)", 100, 50, 25.0, 0.25),
+        width="stretch",
+    )
+
+    st.sidebar.divider()
+    st.sidebar.markdown("### 3. Simulation Inputs")
 
     principal = st.sidebar.number_input(
         "Investment Amount (USD)",
@@ -428,8 +534,9 @@ def _run_strategy_simulation(
         )
         sim["effective_rate_label"] = "Effective APY"
         sim["effective_rate"] = float(record["apy"])
-        sim["il_display"] = "0.00% (No IL)"
-        sim["il_delta"] = None
+        sim["il_display"] = "0.00%"
+        sim["il_delta"] = "No IL"
+        sim["il_delta_color"] = "off"
         return sim
 
     if option.kind == "farming":
@@ -444,10 +551,11 @@ def _run_strategy_simulation(
             reward_price_ratio=comp_price_ratio,
             gas_fee=gas_fee,
         )
-        sim["effective_rate_label"] = "Effective Total APY"
+        sim["effective_rate_label"] = "Total APY"
         sim["effective_rate"] = float(record.get("total_apy", record["apy"]))
-        sim["il_display"] = "0.00% (No IL)"
-        sim["il_delta"] = None
+        sim["il_display"] = "0.00%"
+        sim["il_delta"] = "No IL"
+        sim["il_delta_color"] = "off"
         return sim
 
     fee_apr = float(record.get("fee_apr", record["apy"]))
@@ -460,10 +568,15 @@ def _run_strategy_simulation(
         concentrated=concentrated,
         range_pct=range_pct,
     )
-    sim["effective_rate_label"] = "Pool Fee APR (24h Ann.)"
+    sim["effective_rate_label"] = "Pool Fee APR"
     sim["effective_rate"] = fee_apr
     sim["il_display"] = f"{sim['il_pct'] * 100:.2f}%"
-    sim["il_delta"] = f"${sim['il_usd']:,.2f} vs HODL"
+    if round(float(sim["il_usd"]), 2) == 0.0:
+        sim["il_delta"] = "0.00% IL"
+        sim["il_delta_color"] = "off"
+    else:
+        sim["il_delta"] = f"{format_signed_usd(sim['il_usd'])} vs HODL"
+        sim["il_delta_color"] = "normal"
     return sim
 
 
@@ -497,7 +610,7 @@ def _build_roi_chart(daily_df: pd.DataFrame, strategy_name: str) -> go.Figure:
             y=daily_df["strategy_value"],
             mode="lines",
             name="DeFi Strategy Value (USD)",
-            line={"color": "#0F766E", "width": 3},
+            line={"color": "#10B981", "width": 3},
             hovertemplate="Day %{x}<br>Strategy: $%{y:,.2f}<extra></extra>",
         )
     )
@@ -507,7 +620,7 @@ def _build_roi_chart(daily_df: pd.DataFrame, strategy_name: str) -> go.Figure:
             y=daily_df["hodl_value"],
             mode="lines",
             name="Simply Holding (HODL) (USD)",
-            line={"color": "#64748B", "width": 2, "dash": "dash"},
+            line={"color": "#60A5FA", "width": 2, "dash": "dash"},
             hovertemplate="Day %{x}<br>HODL: $%{y:,.2f}<extra></extra>",
         )
     )
@@ -516,13 +629,10 @@ def _build_roi_chart(daily_df: pd.DataFrame, strategy_name: str) -> go.Figure:
         xaxis_title="Day",
         yaxis_title="Portfolio Value (USD)",
         hovermode="x unified",
-        template="plotly_white",
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
-        margin={"l": 20, "r": 20, "t": 60, "b": 20},
         yaxis_tickprefix="$",
         yaxis_tickformat=",.2f",
     )
-    return fig
+    return _apply_fintech_plotly_theme(fig, show_legend=True)
 
 
 def _render_executive_takeaway(
@@ -663,17 +773,8 @@ def _build_historical_backtest_chart(backtest: dict[str, Any], option: StrategyO
     fig.update_yaxes(title_text="Portfolio Value (USD)", tickprefix="$", tickformat=",.2f", row=1, col=1)
     fig.update_yaxes(title_text="Drawdown (%)", ticksuffix="%", row=2, col=1)
     fig.update_xaxes(title_text="Date (UTC)", row=2, col=1)
-    fig.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="#0E1117",
-        plot_bgcolor="#161B22",
-        font={"color": "#E2E8F0"},
-        hovermode="x unified",
-        height=620,
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.04, "xanchor": "right", "x": 1},
-        margin={"l": 20, "r": 20, "t": 75, "b": 20},
-    )
-    return fig
+    fig.update_layout(hovermode="x unified")
+    return _apply_fintech_plotly_theme(fig, show_legend=True, height=620)
 
 
 def _render_tab_1(
@@ -683,7 +784,10 @@ def _render_tab_1(
     backtest: dict[str, Any],
     params: dict[str, Any],
 ) -> None:
-    """Render Tab 1: ROI & Yield Simulator (Forward Projection or 180-Day Historical Backtest)."""
+    """Render Tab 1: Yield Simulator (Forward Projection or 180-Day Historical Backtest)."""
+    st.caption(
+        "Simulate forward DeFi yield vs. passive HODL or replay 180 days of real historical market prices."
+    )
     mode = st.radio(
         "Simulation Mode",
         options=[
@@ -697,34 +801,36 @@ def _render_tab_1(
     if mode == "Forward Scenario Projection":
         c1, c2, c3, c4, c5 = st.columns(5)
         c1.metric(
-            "Projected Final Value",
-            f"${sim['final_value']:,.2f}",
-            delta=f"${sim['final_value'] - sim['hodl_final_value']:+,.2f} vs HODL",
+            "Final Value",
+            format_usd(sim["final_value"]),
+            delta=f"{format_signed_usd(sim['final_value'] - sim['hodl_final_value'])} vs HODL",
+            delta_color="normal",
         )
         c2.metric(
-            "Net Profit (USD)",
-            f"${sim['net_profit']:,.2f}",
-            delta=f"Gas: -${params['gas_fee']:,.2f}",
+            "Net Profit",
+            format_usd(sim["net_profit"]),
+            delta=f"Gas: -{format_usd(params['gas_fee'])}",
             delta_color="off",
         )
         c3.metric(
-            "Total ROI (%)",
+            "Total ROI",
             f"{sim['roi_pct'] * 100:.2f}%",
-            delta=f"Ann: {sim['annualized_return'] * 100:.2f}%",
+            delta=f"{sim['annualized_return'] * 100:+.2f}% Ann.",
+            delta_color="normal",
         )
         c4.metric(
             sim["effective_rate_label"],
             f"{sim['effective_rate'] * 100:.2f}%",
         )
         c5.metric(
-            "Impermanent Loss (%)",
+            "Impermanent Loss",
             sim["il_display"],
             delta=sim["il_delta"],
-            delta_color="inverse" if sim["il_delta"] else "off",
+            delta_color=sim.get("il_delta_color", "off"),
         )
 
         fig = _build_roi_chart(sim["daily_df"], option.label)
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(fig, width="stretch", config=PLOTLY_CONFIG)
 
         st.subheader("Executive Takeaway")
         _render_executive_takeaway(option, record, sim, params)
@@ -732,35 +838,38 @@ def _render_tab_1(
 
     b1, b2, b3, b4, b5 = st.columns(5)
     b1.metric(
-        "Backtest Final Value (USD)",
-        f"${backtest['final_value']:,.2f}",
-        delta=f"${backtest['vs_hodl_usd']:+,.2f} vs HODL",
+        "Backtest Value",
+        format_usd(backtest["final_value"]),
+        delta=f"{format_signed_usd(backtest['vs_hodl_usd'])} vs HODL",
+        delta_color="normal",
     )
     b2.metric(
-        "Realized Return (%)",
+        "Realized Return",
         f"{backtest['total_return_pct'] * 100:.2f}%",
-        delta=f"Ann: {backtest['annualized_return_pct'] * 100:.2f}%",
+        delta=f"{backtest['annualized_return_pct'] * 100:+.2f}% Ann.",
+        delta_color="normal",
     )
     b3.metric(
-        "Max Drawdown (%)",
+        "Max Drawdown",
         f"{backtest['max_drawdown_pct'] * 100:.2f}%",
         delta="Peak-to-trough",
         delta_color="off",
     )
     b4.metric(
-        "Realized Sharpe Ratio",
+        "Realized Sharpe",
         f"{backtest['realized_sharpe']:.2f}",
         delta=f"Vol: {backtest['realized_volatility'] * 100:.2f}%",
         delta_color="off",
     )
     b5.metric(
-        "Outperformance vs. BTC HODL (USD)",
-        f"${backtest['vs_btc_usd']:+,.2f}",
-        delta=f"BTC HODL: ${backtest['btc_final_value']:,.2f}",
+        "vs. BTC HODL",
+        format_signed_usd(backtest["vs_btc_usd"]),
+        delta=f"BTC HODL: {format_usd(backtest['btc_final_value'])}",
+        delta_color="off",
     )
 
     bt_fig = _build_historical_backtest_chart(backtest, option)
-    st.plotly_chart(bt_fig, width="stretch")
+    st.plotly_chart(bt_fig, width="stretch", config=PLOTLY_CONFIG)
 
     st.info(
         f"**Backtest Methodology ({backtest['start_date']} → {backtest['end_date']}):** "
@@ -788,7 +897,7 @@ def _build_il_curve_chart(
             y=v2_il_pct,
             mode="lines",
             name="Standard 50/50 AMM IL",
-            line={"color": "#2563EB", "width": 3},
+            line={"color": "#38BDF8", "width": 3},
             hovertemplate="Price Change: %{x:+.0f}%<br>IL: %{y:.2f}%<extra></extra>",
         )
     )
@@ -862,14 +971,11 @@ def _build_il_curve_chart(
         title="Impermanent Loss Curve Across Relative Price Changes (-80% to +300%)",
         xaxis_title="Relative Token Price Change (%)",
         yaxis_title="Impermanent Loss (%)",
-        template="plotly_white",
         hovermode="closest",
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
-        margin={"l": 20, "r": 20, "t": 60, "b": 20},
         xaxis_ticksuffix="%",
         yaxis_ticksuffix="%",
     )
-    return fig
+    return _apply_fintech_plotly_theme(fig, show_legend=True)
 
 
 def _build_historical_price_vol_chart(
@@ -899,7 +1005,7 @@ def _build_historical_price_vol_chart(
             y=series.values,
             mode="lines",
             name=f"{primary_symbol} Price (USD)",
-            line={"color": "#0F766E", "width": 2.5},
+            line={"color": "#10B981", "width": 2.5},
             hovertemplate="%{x|%Y-%m-%d}<br>" + primary_symbol + ": $%{y:,.2f}<extra></extra>",
         ),
         row=1,
@@ -946,14 +1052,8 @@ def _build_historical_price_vol_chart(
     fig.update_yaxes(title_text=f"{primary_symbol} (USD)", tickprefix="$", row=1, col=1, secondary_y=False)
     fig.update_yaxes(title_text="Volatility (%)", ticksuffix="%", row=2, col=1)
     fig.update_xaxes(title_text="Date (UTC)", row=2, col=1)
-    fig.update_layout(
-        template="plotly_white",
-        hovermode="x unified",
-        height=560,
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.04, "xanchor": "right", "x": 1},
-        margin={"l": 20, "r": 20, "t": 70, "b": 20},
-    )
-    return fig
+    fig.update_layout(hovermode="x unified")
+    return _apply_fintech_plotly_theme(fig, show_legend=True, height=580)
 
 
 def _render_tab_2(
@@ -963,7 +1063,10 @@ def _render_tab_2(
     prices_df: pd.DataFrame,
     params: dict[str, Any],
 ) -> None:
-    """Render Tab 2: Risk & Impermanent Loss Lab."""
+    """Render Tab 2: Risk & IL Lab."""
+    st.caption(
+        "Analyze 180-day volatility, Sharpe ratio, impermanent loss curves, and protocol risk breakdown."
+    )
     raw_vol, primary_symbol, vol_label = _compute_strategy_volatility(option, prices_df)
     sharpe_info = calculate_sharpe_ratio(
         annual_return=sim["annualized_return"],
@@ -980,18 +1083,18 @@ def _render_tab_2(
 
     k1, k2, k3, k4 = st.columns(4)
     k1.metric(
-        "Annualized Historical Volatility (180d)",
+        "180d Volatility",
         f"{raw_vol * 100:.2f}%",
         delta=vol_label,
         delta_color="off",
     )
     floor_note = (
-        "1.50% stablecoin floor applied"
+        "1.50% floor applied"
         if sharpe_info["floor_applied"]
-        else "Raw volatility used (>= 1.50%)"
+        else "Raw vol (>= 1.50%)"
     )
     k2.metric(
-        "Effective Volatility Used in Sharpe",
+        "Effective Vol",
         f"{sharpe_info['effective_volatility'] * 100:.2f}%",
         delta=floor_note,
         delta_color="off",
@@ -1003,7 +1106,7 @@ def _render_tab_2(
         delta_color="off",
     )
     k4.metric(
-        "Protocol Risk Score",
+        "Protocol Risk",
         f"{risk_info['score']:.1f} / 10",
         delta=risk_info["label"],
         delta_color="off",
@@ -1016,6 +1119,7 @@ def _render_tab_2(
             range_pct=params["range_pct"],
         ),
         width="stretch",
+        config=PLOTLY_CONFIG,
     )
     if option.kind != "lp":
         st.caption(
@@ -1030,6 +1134,7 @@ def _render_tab_2(
             include_comp=(option.kind == "farming"),
         ),
         width="stretch",
+        config=PLOTLY_CONFIG,
     )
 
     with st.expander("Standard Formulas vs. Modeling Assumptions", expanded=False):
@@ -1174,14 +1279,16 @@ def _build_risk_return_scatter(comp_df: pd.DataFrame) -> go.Figure:
         color="Strategy",
         text="Chart Label",
         custom_data=["Text Position"],
-        size_max=48,
+        size_max=46,
         hover_name="Label",
         hover_data={
             "Chart Label": False,
             "Text Position": False,
             "Protocol": True,
             "Chain": True,
+            "Strategy": True,
             "Asset": True,
+            "Live Base APY/APR (%)": ":.2f",
             "Projected Final Value (USD)": ":$,.2f",
             "Net ROI (%)": ":.2f",
             "Effective Volatility (%)": ":.2f",
@@ -1192,13 +1299,16 @@ def _build_risk_return_scatter(comp_df: pd.DataFrame) -> go.Figure:
             "Protocol TVL (USD)": False,
         },
         title=f"Risk vs. Return Across All {len(plot_df)} DeFi Strategies (Bubble Size = Protocol TVL)",
-        template="plotly_white",
+        template="plotly_dark",
     )
     for trace in fig.data:
         if getattr(trace, "customdata", None) is not None:
             trace.textposition = [row[0] for row in trace.customdata]
+            trace.textfont = {"color": "#E2E8F0", "size": 11}
 
+    min_x = float(plot_df["Effective Volatility (%)"].min())
     max_x = float(plot_df["Effective Volatility (%)"].max())
+    x_span = max(max_x - min_x, 5.0)
     min_y = float(plot_df["Projected Annualized Return (%)"].min())
     max_y = float(plot_df["Projected Annualized Return (%)"].max())
     y_span = max(max_y - min_y, 2.0)
@@ -1206,24 +1316,21 @@ def _build_risk_return_scatter(comp_df: pd.DataFrame) -> go.Figure:
     fig.update_layout(
         xaxis_title="Effective Annualized Volatility (%)",
         yaxis_title="Projected Annualized Return / APY (%)",
-        xaxis_range=[-6.0, max_x + 12.0],
-        yaxis_range=[min_y - 0.18 * y_span, max_y + 0.18 * y_span],
+        xaxis_range=[min_x - 0.15 * x_span, max_x + 0.15 * x_span],
+        yaxis_range=[min_y - 0.15 * y_span, max_y + 0.15 * y_span],
         xaxis_ticksuffix="%",
         yaxis_ticksuffix="%",
-        height=520,
-        legend_title="Strategy Category",
-        margin={"l": 20, "r": 20, "t": 60, "b": 20},
+        legend_title="Strategy",
     )
-    return fig
+    return _apply_fintech_plotly_theme(fig, show_legend=True, height=540)
 
 
 def _render_tab_3(comp_df: pd.DataFrame, params: dict[str, Any]) -> None:
-    """Render Tab 3: Protocol Comparison."""
+    """Render Tab 3: Protocol Matrix."""
     st.caption(
-        f"Comparing all {len(comp_df)} live markets for **${params['principal']:,.2f}** over **{params['days']} days** "
-        f"(Risk-Free Rate: **{params['risk_free_rate'] * 100:.2f}%**; Gas Fee: "
-        f"**${params['gas_fee']:,.2f}** on {params['option'].chain}, "
-        f"**${0.10 if params['option'].chain == 'Ethereum' else 15.00:,.2f}** default on the alternate chain)."
+        f"Benchmark all {len(comp_df)} live DeFi markets side by side for {format_usd(params['principal'])} "
+        f"over {params['days']} days (Rf: {params['risk_free_rate'] * 100:.2f}%, Gas: "
+        f"{format_usd(params['gas_fee'])} on {params['option'].chain})."
     )
 
     st.dataframe(
@@ -1242,7 +1349,7 @@ def _render_tab_3(comp_df: pd.DataFrame, params: dict[str, Any]) -> None:
         },
     )
 
-    st.plotly_chart(_build_risk_return_scatter(comp_df), width="stretch")
+    st.plotly_chart(_build_risk_return_scatter(comp_df), width="stretch", config=PLOTLY_CONFIG)
 
     best_sharpe = comp_df.loc[comp_df["Sharpe Ratio"].idxmax()]
     best_yield = comp_df.loc[comp_df["Projected Annualized Return (%)"].idxmax()]
@@ -1337,7 +1444,10 @@ def _render_tab_4(
     comp_df: pd.DataFrame,
     params: dict[str, Any],
 ) -> None:
-    """Render Tab 4: Live Blockchain Data & Export."""
+    """Render Tab 4: Live Data & Export."""
+    st.caption(
+        "Inspect verified on-chain endpoints, token provenance, and export CSVs or a print-ready client tear-sheet."
+    )
     st.subheader("Live On-Chain & API Snapshot")
     snapshot_df = _build_snapshot_table(snapshot)
 
@@ -1372,7 +1482,7 @@ def _render_tab_4(
     with col_dl1:
         sim_csv_bytes = _build_simulation_export_csv(option, sim, params)
         st.download_button(
-            label="Download Current Strategy Simulation (CSV)",
+            label="Download Strategy CSV",
             data=sim_csv_bytes,
             file_name="simulation_results.csv",
             mime="text/csv",
@@ -1381,7 +1491,7 @@ def _render_tab_4(
     with col_dl2:
         comp_csv_bytes = comp_df[COMPARISON_DISPLAY_COLUMNS].to_csv(index=False).encode("utf-8")
         st.download_button(
-            label=f"Download All {len(comp_df)} Protocols Comparison (CSV)",
+            label="Download 10-Protocol CSV",
             data=comp_csv_bytes,
             file_name="protocol_comparison.csv",
             mime="text/csv",
@@ -1397,11 +1507,14 @@ def _render_tab_4(
             mpt_result=mpt_result,
         )
         st.download_button(
-            label="Download Client Investment Tear-Sheet (HTML / Print to PDF)",
+            label="Download Client Tear-Sheet (HTML / PDF)",
             data=tearsheet_html.encode("utf-8"),
             file_name="defi_client_tearsheet.html",
             mime="text/html",
             width="stretch",
+        )
+        st.caption(
+            "Tip: Open the downloaded HTML file in Chrome and press Ctrl+P → Save as PDF for an executive client memo."
         )
 
 
@@ -1433,35 +1546,38 @@ def _apply_investor_archetype(archetype_name: str) -> None:
     st.session_state["active_mpt_archetype"] = archetype_name
 
 
+def _short_strategy_label(row: pd.Series) -> str:
+    """Return concise chart legend label for a portfolio holding row."""
+    proto = str(row["Protocol"]).replace(" V3", "")
+    chain = "ETH" if row["Chain"] == "Ethereum" else "POL"
+    asset_head = str(row["Asset"]).split()[0]
+    suffix = " LP" if "/" in str(row["Asset"]) else ""
+    return f"{proto} {chain} ({asset_head}{suffix})"
+
+
 def _build_mpt_allocation_donut(holdings_df: pd.DataFrame) -> go.Figure:
-    """Build dark-mode donut chart of normalized portfolio weights by strategy."""
+    """Build dark-mode donut chart with inside percentages and concise legend below."""
+    short_labels = holdings_df.apply(_short_strategy_label, axis=1).tolist()
     fig = go.Figure(
         data=[
             go.Pie(
-                labels=holdings_df["Strategy"],
+                labels=short_labels,
                 values=holdings_df["Weight (%)"],
                 hole=0.52,
-                textinfo="label+percent",
-                textposition="outside",
+                textinfo="percent",
+                textposition="inside",
+                insidetextfont={"color": "#F8FAFC", "size": 12},
                 marker={
                     "colors": ["#10B981", "#3B82F6", "#F59E0B", "#A855F7", "#EC4899", "#06B6D4"],
-                    "line": {"color": "#0E1117", "width": 2},
+                    "line": {"color": "#0B1120", "width": 2},
                 },
-                hovertemplate="%{label}<br>Weight: %{value:.2f}%<extra></extra>",
+                customdata=holdings_df["Strategy"],
+                hovertemplate="%{customdata}<br>Weight: %{value:.2f}%<extra></extra>",
             )
         ]
     )
-    fig.update_layout(
-        title="Normalized Portfolio Allocation (%)",
-        template="plotly_dark",
-        paper_bgcolor="#0E1117",
-        plot_bgcolor="#161B22",
-        font={"color": "#E2E8F0"},
-        showlegend=False,
-        height=420,
-        margin={"l": 20, "r": 20, "t": 55, "b": 20},
-    )
-    return fig
+    fig.update_layout(title="Normalized Portfolio Allocation (%)")
+    return _apply_fintech_plotly_theme(fig, show_legend=True, height=420)
 
 
 def _build_correlation_heatmap(corr_df: pd.DataFrame) -> go.Figure:
@@ -1486,15 +1602,9 @@ def _build_correlation_heatmap(corr_df: pd.DataFrame) -> go.Figure:
     )
     fig.update_layout(
         title="180-Day Daily Log-Return Correlation Matrix",
-        template="plotly_dark",
-        paper_bgcolor="#0E1117",
-        plot_bgcolor="#161B22",
-        font={"color": "#E2E8F0"},
-        height=420,
-        margin={"l": 20, "r": 20, "t": 55, "b": 20},
         yaxis={"autorange": "reversed"},
     )
-    return fig
+    return _apply_fintech_plotly_theme(fig, show_legend=False, height=420)
 
 
 def _build_portfolio_backtest_chart(mpt: dict[str, Any]) -> go.Figure:
@@ -1542,16 +1652,9 @@ def _build_portfolio_backtest_chart(mpt: dict[str, Any]) -> go.Figure:
         yaxis_title="Portfolio Value (USD)",
         yaxis_tickprefix="$",
         yaxis_tickformat=",.2f",
-        template="plotly_dark",
-        paper_bgcolor="#0E1117",
-        plot_bgcolor="#161B22",
-        font={"color": "#E2E8F0"},
         hovermode="x unified",
-        height=460,
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
-        margin={"l": 20, "r": 20, "t": 65, "b": 20},
     )
-    return fig
+    return _apply_fintech_plotly_theme(fig, show_legend=True, height=480)
 
 
 def _ensure_mpt_weights_initialized() -> dict[str, float]:
@@ -1598,7 +1701,10 @@ def _render_tab_5(
     mpt: dict[str, Any] | None,
     params: dict[str, Any],
 ) -> None:
-    """Render Tab 5: Portfolio Allocator (MPT)."""
+    """Render Tab 5: Portfolio (MPT)."""
+    st.caption(
+        "Build a correlation-aware DeFi portfolio using Markowitz Modern Portfolio Theory and 180-day backtesting."
+    )
     st.subheader("Investor Archetype Presets")
     a_col1, a_col2, a_col3 = st.columns(3)
     with a_col1:
@@ -1623,24 +1729,37 @@ def _render_tab_5(
             width="stretch",
         )
 
-    st.markdown("**Custom Strategy Allocation Weights (%)**")
-    raw_weights_pct: dict[str, float] = {}
-    left_col, right_col = st.columns(2)
-    for idx, opt in enumerate(STRATEGY_OPTIONS):
-        key = f"mpt_weight_{idx}"
-        target_col = left_col if idx % 2 == 0 else right_col
-        with target_col:
-            val = st.number_input(
-                f"{opt.label} (%)",
-                min_value=0.0,
-                max_value=100.0,
-                step=5.0,
-                format="%.1f",
-                key=key,
-            )
-            raw_weights_pct[opt.label] = float(val)
-
+    raw_weights_pct: dict[str, float] = {
+        opt.label: float(st.session_state.get(f"mpt_weight_{idx}", 0.0))
+        for idx, opt in enumerate(STRATEGY_OPTIONS)
+    }
     total_pct = sum(raw_weights_pct.values())
+    active_parts = [
+        f"{opt.protocol} {opt.chain} {opt.asset.split()[0]} ({raw_weights_pct[opt.label]:.0f}%)"
+        for opt in STRATEGY_OPTIONS
+        if raw_weights_pct[opt.label] > 0.0
+    ]
+    mix_summary = " • ".join(active_parts) if active_parts else "No active allocations"
+    preset_label = st.session_state.get("active_mpt_archetype", "Balanced Growth")
+    st.caption(f"**Active Mix ({preset_label}):** {mix_summary}")
+
+    with st.expander("Customize Individual Strategy Weights (10 Markets)", expanded=False):
+        left_col, right_col = st.columns(2)
+        for idx, opt in enumerate(STRATEGY_OPTIONS):
+            key = f"mpt_weight_{idx}"
+            target_col = left_col if idx % 2 == 0 else right_col
+            with target_col:
+                val = st.number_input(
+                    f"{opt.label} (%)",
+                    min_value=0.0,
+                    max_value=100.0,
+                    step=5.0,
+                    format="%.1f",
+                    key=key,
+                )
+                raw_weights_pct[opt.label] = float(val)
+        total_pct = sum(raw_weights_pct.values())
+
     if abs(total_pct - 100.0) <= 0.01:
         st.success(f"**Total Allocation: {total_pct:.1f}%**")
     elif total_pct > 0.0:
@@ -1657,29 +1776,31 @@ def _render_tab_5(
 
     k1, k2, k3, k4, k5 = st.columns(5)
     k1.metric(
-        "Projected Portfolio Value (USD)",
-        f"${mpt['portfolio_final_value']:,.2f}",
-        delta=f"Net: ${mpt['portfolio_net_profit']:+,.2f}",
+        "Portfolio Value",
+        format_usd(mpt["portfolio_final_value"]),
+        delta=f"{format_signed_usd(mpt['portfolio_net_profit'])} Net",
+        delta_color="normal",
     )
     k2.metric(
-        "Portfolio ROI (%)",
+        "Portfolio ROI",
         f"{mpt['portfolio_roi_pct'] * 100:.2f}%",
         delta=f"Blended APY: {mpt['blended_apy'] * 100:.2f}%",
+        delta_color="off",
     )
     k3.metric(
-        "Covariance-Adjusted Volatility (%)",
+        "Portfolio Vol (MPT)",
         f"{mpt['portfolio_volatility'] * 100:.2f}%",
         delta=f"Standalone Avg: {mpt['weighted_avg_standalone_vol'] * 100:.2f}%",
         delta_color="off",
     )
     k4.metric(
-        "Portfolio Sharpe Ratio",
+        "Portfolio Sharpe",
         f"{mpt['portfolio_sharpe']:.2f}",
         delta=f"Rf: {params['risk_free_rate'] * 100:.2f}%",
         delta_color="off",
     )
     k5.metric(
-        "Diversification Benefit (% Vol Saved)",
+        "Vol Saved (MPT)",
         f"{mpt['diversification_benefit'] * 100:.2f}%",
         delta=f"Risk Score: {mpt['weighted_risk_score']:.1f} / 10",
         delta_color="off",
@@ -1687,11 +1808,19 @@ def _render_tab_5(
 
     chart_col1, chart_col2 = st.columns(2)
     with chart_col1:
-        st.plotly_chart(_build_mpt_allocation_donut(mpt["holdings_df"]), width="stretch")
+        st.plotly_chart(
+            _build_mpt_allocation_donut(mpt["holdings_df"]),
+            width="stretch",
+            config=PLOTLY_CONFIG,
+        )
     with chart_col2:
-        st.plotly_chart(_build_correlation_heatmap(mpt["corr_df"]), width="stretch")
+        st.plotly_chart(
+            _build_correlation_heatmap(mpt["corr_df"]),
+            width="stretch",
+            config=PLOTLY_CONFIG,
+        )
 
-    st.plotly_chart(_build_portfolio_backtest_chart(mpt), width="stretch")
+    st.plotly_chart(_build_portfolio_backtest_chart(mpt), width="stretch", config=PLOTLY_CONFIG)
 
     st.dataframe(
         mpt["holdings_df"][
@@ -1742,6 +1871,7 @@ def _render_tab_5(
 
 def main() -> None:
     """Entry point for the Streamlit DeFi Yield & Risk Simulator dashboard."""
+    _inject_executive_css()
     st.title("DeFi Yield & Risk Simulator")
     st.caption(
         "Interactive on-chain yield, impermanent loss, volatility, and protocol risk analyzer "
@@ -1783,11 +1913,11 @@ def main() -> None:
 
     tab1, tab2, tab3, tab4, tab5 = st.tabs(
         [
-            "1. ROI & Yield Simulator",
-            "2. Risk & Impermanent Loss Lab",
-            "3. Protocol Comparison",
-            "4. Live Blockchain Data & Export",
-            "5. Portfolio Allocator (MPT)",
+            "1. Yield Simulator",
+            "2. Risk & IL Lab",
+            "3. Protocol Matrix",
+            "4. Live Data & Export",
+            "5. Portfolio (MPT)",
         ]
     )
 
