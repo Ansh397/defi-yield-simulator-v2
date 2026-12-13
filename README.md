@@ -16,7 +16,8 @@ Key capabilities:
 - **Tab 2 — Risk & IL Lab:** Computes 180-day annualized volatility (365-day crypto calendar, mapped to `BTC` for WBTC strategies and `50/50 BTC + USDC` for WBTC/USDC LP), Sharpe ratio (with a 1.5% stablecoin floor), 1–10 protocol risk score breakdown, interactive `-80%` to `+300%` Impermanent Loss curve (with optional Uniswap V3 concentrated approximation), 30-day rolling volatility charts, and the **Live Crypto News & NLP Sentiment Pulse** risk overlay.
 - **Tab 3 — Protocol Comparison:** Benchmarks all 10 live strategies simultaneously in a sortable comparison table, interactive Risk-vs-Return TVL bubble plot, and automatic **Best Risk-Adjusted (Highest Sharpe)** vs. **Highest Raw Yield** callouts.
 - **Tab 4 — Live Blockchain Data & Export:** Displays live contract/API provenance, clarifies Ethereum `WBTC` (1:1 Bitcoin-backed ERC-20) and Polygon `USDC` vs. bridged `USDC.e` differences, and provides one-click exports for `simulation_results.csv`, `protocol_comparison.csv`, and print-ready **`defi_client_tearsheet.html`** (saveable as a 2-page PDF memo via browser `Ctrl+P`).
-- **Tab 5 — Portfolio Allocator (MPT):** Modern Portfolio Theory allocator with 3 one-click investor archetypes (**Conservative Yield**, **Balanced Growth**, **Crypto-Native Alpha**), custom 0–100% strategy weights, annualized covariance-adjusted portfolio volatility ($\sigma_p = \sqrt{w^T \Sigma w}$), diversification benefit, 5-asset correlation heatmap, allocation donut, and 180-day portfolio backtest vs. 100% BTC & 100% ETH HODL.
+- **Tab 5 — Portfolio:** Modern Portfolio Theory allocator with 3 one-click investor archetypes (**Conservative Yield**, **Balanced Growth**, **Crypto-Native Alpha**), custom 0–100% strategy weights, annualized covariance-adjusted portfolio volatility ($\sigma_p = \sqrt{w^T \Sigma w}$), diversification benefit, 5-asset correlation heatmap, allocation donut, and 180-day portfolio backtest vs. 100% BTC & 100% ETH HODL.
+- **Tab 6 — Monte Carlo:** 365-day **Monte Carlo VaR/CVaR Risk Engine** (`500` / `1,000` / `2,000` paths) calibrating EWMA ($\lambda=0.94$) or 365d equal-weight volatility, Historical Bootstrap fat-tail shocks or Normal GBM, fan chart + terminal distribution histogram, and an opt-in **Live News Volatility Stress** comparison table.
 
 ---
 
@@ -38,6 +39,7 @@ Key capabilities:
 |    - APR -> APY compounding, RAY & per-second rate conversions        |
 |    - Staking/Lending, Yield Farming, and 50/50 + V3 LP simulations    |
 |    - 180-day Empirical Backtest, Max Drawdown & Markowitz MPT engine  |
+|    - 365-day Monte Carlo VaR/CVaR engine (EWMA + Historical Bootstrap)  |
 |    - VADER + CRYPTO_LEXICON NLP sentiment & tail-risk alert scorer    |
 |    - Print-ready Client Investment Tear-Sheet HTML generator          |
 +-----------------------------------+-----------------------------------+
@@ -46,7 +48,7 @@ Key capabilities:
 +-----------------------------------------------------------------------+
 | 3. Interactive Dashboard (app.py)                                     |
 |    - Sidebar controls + 3 Stress-Test Presets + @st.cache_data        |
-|    - 5 interactive tabs with Plotly charts, CSV & HTML/PDF exports    |
+|    - 6 interactive tabs with Plotly charts, CSV & HTML/PDF exports    |
 +-----------------------------------------------------------------------+
 ```
 
@@ -73,10 +75,19 @@ Optional educational reference contract: [`contracts/YieldVaultSimulator.sol`](c
 
 ## Live RSS + VADER NLP Sentiment Risk Overlay
 
-Inside **Tab 2 (`2. Risk & IL Lab`)**, [`src/fetchers/news_fetcher.py`](src/fetchers/news_fetcher.py) and [`src/sentiment.py`](src/sentiment.py) provide an API-key-free behavioral risk overlay:
+Inside **Tab 2 (`2. Risk & News`)**, [`src/fetchers/news_fetcher.py`](src/fetchers/news_fetcher.py) and [`src/sentiment.py`](src/sentiment.py) provide an API-key-free behavioral risk overlay:
 - **Official RSS Ingestion:** Parses up to 45 recent deduplicated headlines from **CoinDesk**, **Cointelegraph**, and **Decrypt** using Python's built-in `xml.etree.ElementTree`, auto-tagging each article as `BTC`, `ETH`, `DeFi`, or `Macro / Crypto` with automatic fallback to `data/news_snapshot.json`.
 - **Transparent VADER + Crypto Lexicon:** Uses *VADER* (Hutto & Gilbert, 2014) augmented with a documented `CRYPTO_LEXICON` (`hack`, `exploit`, `depeg`, `drained`, `insolvency`, `bankrupt`, `slashing`, `liquidation`, `rugpull`, `inflow`, `approval`, `adoption`, `audited`, etc.) to score polarity in `[-1.0, +1.0]` and surface protocol tail-risk alerts.
-- **Opt-In Behavioral Scenario Only:** Computes an optional `Suggested Price Move` (`round(clamp(score * 40, -30, +30))`) that users can apply to the sidebar price slider with one click — core on-chain APY, Impermanent Loss, Backtest, Sharpe, and Markowitz MPT formulas remain 100% independent and unmutated.
+- **Opt-In Behavioral Scenario Only:** Provides an ON/OFF `st.toggle` with instant strategy impact preview (`round(clamp(score * 40, -30, +30))`) synced with the sidebar price slider — core on-chain APY, Impermanent Loss, Backtest, Sharpe, and Markowitz MPT formulas remain 100% independent and unmutated.
+
+---
+
+## Tab 6: 365-Day Monte Carlo & VaR/CVaR Risk Engine
+
+[`src/fetchers/coingecko_365d.py`](src/fetchers/coingecko_365d.py) and [`src/monte_carlo.py`](src/monte_carlo.py) calibrate forward simulation paths from 365 days of CoinGecko daily prices (`data/prices_365d_snapshot.json` fallback, then 180-day fallback):
+- **Calibration & Shocks:** Supports RiskMetrics **EWMA ($\lambda=0.94$)** or **365d Equal-Weight** volatility, **Historical Bootstrap (Fat Tails)** or **Standard Normal (GBM)** shocks, and **Neutral (0% Drift)** or clamped **365d Empirical Drift** (`[-50%, +50%]`).
+- **Strategy-Aware Path Mechanics:** Applies exact compounded APY, 50/50 AMM Impermanent Loss ($2\sqrt{r}/(1+r)$), optional V3 concentrated band multipliers, and gas fees across `500`–`2,000` trajectories, reporting **Median (P50)**, **95% VaR (P5 P&L)**, **95% CVaR (Worst 5% Mean)**, **Probability of Profit**, and **Prob. of Beating HODL**.
+- **Live News Volatility Stress:** Opt-in `st.toggle` applies a clamped volatility multiplier (`[0.85x, 1.35x]`) and drift tilt (`[-15%, +10%]`) driven by active tail-risk alerts and VADER regime, displaying a side-by-side **Baseline vs. News-Stressed** comparison table.
 
 ---
 

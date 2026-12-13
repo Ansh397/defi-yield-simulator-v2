@@ -15,6 +15,7 @@ from plotly.subplots import make_subplots
 import streamlit as st
 
 from src.data_fetcher import fetch_all_protocol_data, fetch_historical_prices
+from src.fetchers.coingecko_365d import fetch_365d_prices
 from src.fetchers.news_fetcher import fetch_crypto_news
 from src.models import (
     assign_protocol_risk_score,
@@ -29,6 +30,7 @@ from src.models import (
     simulate_staking_or_lending,
     simulate_yield_farming,
 )
+from src.monte_carlo import compute_news_stress_params, run_monte_carlo_simulation
 from src.report_generator import build_client_tearsheet_html
 from src.sentiment import analyze_news_sentiment
 
@@ -302,6 +304,12 @@ def load_crypto_news_sentiment() -> dict[str, Any]:
     """Fetch live/fallback RSS crypto news and score headlines with VADER NLP."""
     news_payload = fetch_crypto_news()
     return analyze_news_sentiment(news_payload)
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def load_365d_prices(_fallback_180d_df: pd.DataFrame | None = None) -> dict[str, Any]:
+    """Load 365-day BTC/ETH/USDC prices with snapshot and 180-day fallback."""
+    return fetch_365d_prices(fallback_180d_df=_fallback_180d_df)
 
 
 def _find_strategy_record(
@@ -2140,6 +2148,352 @@ def _render_tab_5(
             )
 
 
+def _reroll_mc_seed() -> None:
+    """Increment the Monte Carlo RNG seed cleanly inside an on_click callback."""
+    st.session_state["mc_seed"] = int(st.session_state.get("mc_seed", 42)) + 1
+
+
+def _build_monte_carlo_fan_chart(mc: dict[str, Any], option: StrategyOption) -> go.Figure:
+    """Build dark-theme Monte Carlo percentile fan chart with 15 sample paths and HODL P50."""
+    t_days = mc["t_days"]
+    fig = go.Figure()
+
+    # Outer P5–P95 band
+    fig.add_trace(
+        go.Scatter(
+            x=t_days,
+            y=mc["p95"],
+            mode="lines",
+            line={"width": 0},
+            showlegend=False,
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=t_days,
+            y=mc["p5"],
+            mode="lines",
+            fill="tonexty",
+            fillcolor="rgba(16, 185, 129, 0.12)",
+            line={"width": 0},
+            name="P5–P95 Band",
+            hovertemplate="Day %{x}<br>P5: $%{y:,.2f}<extra></extra>",
+        )
+    )
+
+    # Inner P25–P75 band
+    fig.add_trace(
+        go.Scatter(
+            x=t_days,
+            y=mc["p75"],
+            mode="lines",
+            line={"width": 0},
+            showlegend=False,
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=t_days,
+            y=mc["p25"],
+            mode="lines",
+            fill="tonexty",
+            fillcolor="rgba(16, 185, 129, 0.25)",
+            line={"width": 0},
+            name="P25–P75 Band",
+            hovertemplate="Day %{x}<br>P25: $%{y:,.2f}<extra></extra>",
+        )
+    )
+
+    for idx, path in enumerate(mc["sample_paths"]):
+        fig.add_trace(
+            go.Scatter(
+                x=t_days,
+                y=path,
+                mode="lines",
+                line={"color": "rgba(148, 163, 184, 0.22)", "width": 1},
+                name="Sample Paths (15)",
+                showlegend=(idx == 0),
+                hoverinfo="skip",
+            )
+        )
+
+    fig.add_trace(
+        go.Scatter(
+            x=t_days,
+            y=mc["p50"],
+            mode="lines",
+            name="Median Strategy (P50)",
+            line={"color": "#10B981", "width": 3},
+            hovertemplate="Day %{x}<br>Strategy P50: $%{y:,.2f}<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=t_days,
+            y=mc["hodl_p50"],
+            mode="lines",
+            name="Median HODL (P50)",
+            line={"color": "#F59E0B", "width": 2, "dash": "dash"},
+            hovertemplate="Day %{x}<br>HODL P50: $%{y:,.2f}<extra></extra>",
+        )
+    )
+
+    fig.update_layout(
+        title=f"Monte Carlo Portfolio Fan Chart ({mc['n_sims']:,} Paths — {option.label})",
+        xaxis_title="Simulation Day",
+        yaxis_title="Portfolio Value (USD)",
+        yaxis_tickprefix="$",
+        yaxis_tickformat=",.2f",
+        hovermode="x unified",
+    )
+    return _apply_fintech_plotly_theme(fig, show_legend=True, height=460)
+
+
+def _build_monte_carlo_histogram(mc: dict[str, Any], principal: float) -> go.Figure:
+    """Build dark-theme terminal value histogram with Initial, P50 Median, and 95% VaR lines."""
+    fig = go.Figure(
+        data=[
+            go.Histogram(
+                x=mc["terminal_values"],
+                nbinsx=45,
+                marker_color="#3B82F6",
+                opacity=0.82,
+                name="Terminal Value",
+                hovertemplate="$%{x:,.0f}: %{y} paths<extra></extra>",
+            )
+        ]
+    )
+
+    ref_lines = [
+        (principal, "#94A3B8", f"Initial: {format_usd(principal)}", 0.97, "left"),
+        (mc["median_value"], "#10B981", f"Median P50: {format_usd(mc['median_value'])}", 0.87, "right"),
+        (
+            mc["var_95_cutoff_value"],
+            "#EF4444",
+            f"95% VaR (P5): {format_usd(mc['var_95_cutoff_value'])}",
+            0.77,
+            "left",
+        ),
+    ]
+    for x_val, color, label, y_pos, align in ref_lines:
+        fig.add_vline(x=x_val, line_color=color, line_dash="dash", line_width=2)
+        fig.add_annotation(
+            x=x_val,
+            y=y_pos,
+            yref="paper",
+            text=label,
+            showarrow=False,
+            xanchor=align,
+            bgcolor="#1E293B",
+            bordercolor=color,
+            borderpad=3,
+            font={"color": "#F8FAFC", "size": 11},
+        )
+
+    fig.update_layout(
+        title="Terminal Portfolio Value Distribution (Day N)",
+        xaxis_title="Final Portfolio Value (USD)",
+        yaxis_title="Path Count",
+        xaxis_tickprefix="$",
+        xaxis_tickformat=",.0f",
+    )
+    return _apply_fintech_plotly_theme(fig, show_legend=False, height=400)
+
+
+def _render_tab_6(
+    option: StrategyOption,
+    record: dict[str, Any],
+    prices_365_info: dict[str, Any],
+    params: dict[str, Any],
+    sentiment_data: dict[str, Any],
+) -> None:
+    """Render Tab 6: Monte Carlo VaR/CVaR Risk Engine."""
+    st.subheader("365-Day Monte Carlo & VaR/CVaR Risk Simulator")
+
+    c_sim, c_vol, c_shock, c_drift = st.columns(4)
+    with c_sim:
+        n_sims = int(
+            st.selectbox(
+                "Simulations",
+                options=[500, 1000, 2000],
+                index=1,
+                key="mc_n_sims",
+            )
+        )
+    with c_vol:
+        vol_model = st.selectbox(
+            "Volatility Model",
+            options=["EWMA (λ=0.94)", "365d Equal-Weight"],
+            index=0,
+            key="mc_vol_model",
+        )
+    with c_shock:
+        shock_dist = st.selectbox(
+            "Shock Distribution",
+            options=["Historical Bootstrap (Fat Tails)", "Standard Normal (GBM)"],
+            index=0,
+            key="mc_shock_dist",
+        )
+    with c_drift:
+        drift_mode = st.selectbox(
+            "Drift Assumption",
+            options=["Neutral (0% Drift)", "365d Empirical Drift"],
+            index=0,
+            key="mc_drift_mode",
+        )
+
+    if "mc_seed" not in st.session_state:
+        st.session_state["mc_seed"] = 42
+    seed = int(st.session_state["mc_seed"])
+
+    stress_preview = compute_news_stress_params(sentiment_data)
+    col_stress, col_seed = st.columns([4.2, 1.0])
+    with col_stress:
+        news_stress_on = st.toggle(
+            "Apply Live News Volatility Stress Overlay",
+            key="mc_news_stress_toggle",
+        )
+        st.caption(
+            f"**Active Rule:** {stress_preview['summary_text']} "
+            f"(Clamped Vol Multiplier: `[0.85x, 1.35x]`, Seed: `{seed}`)"
+        )
+    with col_seed:
+        st.button("Re-roll Seed", on_click=_reroll_mc_seed, width="stretch")
+
+    prices_cal_df = prices_365_info["df"]
+    mc = run_monte_carlo_simulation(
+        principal=params["principal"],
+        days=params["days"],
+        strategy_record=record,
+        prices_df=prices_cal_df,
+        gas_fee=params["gas_fee"],
+        n_sims=n_sims,
+        vol_model=vol_model,
+        shock_dist=shock_dist,
+        drift_mode=drift_mode,
+        news_stress_enabled=news_stress_on,
+        sentiment_summary=sentiment_data,
+        concentrated=params["concentrated"] if option.kind == "lp" else False,
+        range_pct=params["range_pct"],
+        seed=seed,
+    )
+
+    st.caption(
+        f"**Strategy:** {option.label} • "
+        f"**Calibration:** {prices_365_info['window_label']} ({prices_365_info['window_days']} rows) • "
+        f"**Effective Annualized Vol:** {mc['annual_vol_used_pct']:.2f}%"
+    )
+
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric(
+        "Median Final Value (P50)",
+        format_usd(mc["median_value"]),
+        delta=f"{mc['median_roi_pct'] * 100:+.2f}% ROI",
+        delta_color="normal",
+    )
+    k2.metric(
+        "95% Value at Risk (VaR)",
+        format_signed_usd(mc["var_95_usd"]),
+        delta=f"{mc['var_95_pct'] * 100:+.2f}% (P5 Cutoff)",
+        delta_color="normal",
+    )
+    k3.metric(
+        "95% Expected Shortfall (CVaR)",
+        format_signed_usd(mc["cvar_95_usd"]),
+        delta=f"{mc['cvar_95_pct'] * 100:+.2f}% (Worst 5%)",
+        delta_color="normal",
+    )
+    k4.metric(
+        "Probability of Profit",
+        f"{mc['prob_profit_pct']:.1f}%",
+        delta="Net > Initial Capital",
+        delta_color="off",
+    )
+    k5.metric(
+        "Prob. of Beating HODL",
+        f"{mc['prob_beat_hodl_pct']:.1f}%",
+        delta=f"Mean IL: {mc['mean_il_pct'] * 100:.2f}%" if mc["is_lp"] else "Single-asset (0% IL)",
+        delta_color="off",
+    )
+
+    st.plotly_chart(
+        _build_monte_carlo_fan_chart(mc, option),
+        width="stretch",
+        config=PLOTLY_CONFIG,
+    )
+    st.plotly_chart(
+        _build_monte_carlo_histogram(mc, params["principal"]),
+        width="stretch",
+        config=PLOTLY_CONFIG,
+    )
+
+    if news_stress_on:
+        baseline_mc = run_monte_carlo_simulation(
+            principal=params["principal"],
+            days=params["days"],
+            strategy_record=record,
+            prices_df=prices_cal_df,
+            gas_fee=params["gas_fee"],
+            n_sims=n_sims,
+            vol_model=vol_model,
+            shock_dist=shock_dist,
+            drift_mode=drift_mode,
+            news_stress_enabled=False,
+            sentiment_summary=sentiment_data,
+            concentrated=params["concentrated"] if option.kind == "lp" else False,
+            range_pct=params["range_pct"],
+            seed=seed,
+        )
+        st.subheader("Baseline vs. News-Stressed Risk Comparison")
+        comp_rows = pd.DataFrame(
+            [
+                {
+                    "Metric": "Annualized Volatility",
+                    "Baseline": f"{baseline_mc['annual_vol_used_pct']:.2f}%",
+                    "News-Stressed": f"{mc['annual_vol_used_pct']:.2f}%",
+                    "Delta": f"{mc['annual_vol_used_pct'] - baseline_mc['annual_vol_used_pct']:+.2f}%",
+                },
+                {
+                    "Metric": "Median Value (P50)",
+                    "Baseline": format_usd(baseline_mc["median_value"]),
+                    "News-Stressed": format_usd(mc["median_value"]),
+                    "Delta": format_signed_usd(mc["median_value"] - baseline_mc["median_value"]),
+                },
+                {
+                    "Metric": "95% VaR (P5 P&L)",
+                    "Baseline": format_signed_usd(baseline_mc["var_95_usd"]),
+                    "News-Stressed": format_signed_usd(mc["var_95_usd"]),
+                    "Delta": format_signed_usd(mc["var_95_usd"] - baseline_mc["var_95_usd"]),
+                },
+                {
+                    "Metric": "95% CVaR (Worst 5% Mean)",
+                    "Baseline": format_signed_usd(baseline_mc["cvar_95_usd"]),
+                    "News-Stressed": format_signed_usd(mc["cvar_95_usd"]),
+                    "Delta": format_signed_usd(mc["cvar_95_usd"] - baseline_mc["cvar_95_usd"]),
+                },
+                {
+                    "Metric": "Prob. of Profit",
+                    "Baseline": f"{baseline_mc['prob_profit_pct']:.1f}%",
+                    "News-Stressed": f"{mc['prob_profit_pct']:.1f}%",
+                    "Delta": f"{mc['prob_profit_pct'] - baseline_mc['prob_profit_pct']:+.1f}%",
+                },
+            ]
+        )
+        st.dataframe(comp_rows, width="stretch", hide_index=True)
+
+    with st.expander("Monte Carlo & Quantitative Risk Methodology", expanded=False):
+        st.markdown(
+            """
+- **EWMA Volatility (`λ = 0.94`):** RiskMetrics exponentially weighted moving average variance ($\\sigma_t^2 = \\lambda \\sigma_{t-1}^2 + (1 - \\lambda) r_{t-1}^2$), reacting quickly to recent crypto turbulence compared to equal-weighted 365-day standard deviation.
+- **Historical Bootstrap vs. Normal GBM:** Historical Bootstrap resamples standardized daily log-return shocks from the 365-day empirical window, preserving fat tails and crash skewness that Gaussian GBM understates.
+- **95% VaR & CVaR (Expected Shortfall):** `95% VaR` is the 5th-percentile terminal P&L cutoff; `95% CVaR` is the average P&L across the worst 5% of simulated trajectories ($\\text{CVaR}_{95} \\le \\text{VaR}_{95}$).
+- **Live News Volatility Stress Multiplier:** Deterministic opt-in behavioral overlay adjusting volatility (`[0.85x, 1.35x]`) and drift tilt (`[-15%, +10%]`) based on live VADER sentiment polarity and active protocol exploit/depeg alerts.
+            """
+        )
+
+
 def main() -> None:
     """Entry point for the Streamlit DeFi Yield & Risk Simulator dashboard."""
     _inject_executive_css()
@@ -2152,6 +2506,7 @@ def main() -> None:
     force_refresh = bool(st.session_state.pop("force_live_refresh", False))
     snapshot = load_protocol_data(force_refresh=force_refresh)
     prices_df = load_historical_prices(force_refresh=force_refresh)
+    prices_365_info = load_365d_prices(_fallback_180d_df=prices_df)
     sentiment_data = load_crypto_news_sentiment()
 
     toast_msg = st.session_state.pop("sentiment_toast_msg", None)
@@ -2187,13 +2542,14 @@ def main() -> None:
     mpt_result = _compute_mpt_from_weights(mpt_weights_pct, snapshot, prices_df, params)
     comp_df = _build_comparison_dataframe(snapshot, prices_df, params)
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
         [
-            "1. Yield Simulator",
-            "2. Risk & IL Lab",
-            "3. Protocol Matrix",
-            "4. Live Data & Export",
-            "5. Portfolio (MPT)",
+            "1. Simulator",
+            "2. Risk & News",
+            "3. Compare",
+            "4. Export",
+            "5. Portfolio",
+            "6. Monte Carlo",
         ]
     )
 
@@ -2211,6 +2567,9 @@ def main() -> None:
 
     with tab5:
         _render_tab_5(mpt_result, params)
+
+    with tab6:
+        _render_tab_6(option, record, prices_365_info, params, sentiment_data)
 
     st.divider()
     st.caption(

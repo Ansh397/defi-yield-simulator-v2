@@ -65,7 +65,7 @@ def test_streamlit_apptest_renders_all_ten_strategies() -> None:
     for label in selectbox.options:
         at.sidebar.selectbox[0].set_value(label).run()
         assert not at.exception, f"AppTest failed for strategy: {label}"
-        assert len(at.tabs) == 5
+        assert len(at.tabs) == 6
         assert len(at.dataframe) >= 4
         assert len(at.dataframe[0].value) == 20
         assert len(at.dataframe[1].value) == 10
@@ -118,11 +118,11 @@ def test_streamlit_apptest_presets_and_backtest_mode() -> None:
 
 
 def test_streamlit_apptest_tab5_mpt_presets() -> None:
-    """Verify all 5 tabs and all 3 Tab 5 investor presets render with zero errors."""
+    """Verify all 6 tabs and all 3 Tab 5 investor presets render with zero errors."""
     at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30)
     at.run()
     assert not at.exception
-    assert len(at.tabs) == 5
+    assert len(at.tabs) == 6
 
     for preset_name in ("Conservative Yield", "Balanced Growth", "Crypto-Native Alpha"):
         btn = next(b for b in at.button if b.label == preset_name)
@@ -152,11 +152,12 @@ def test_currency_formatting_helpers_and_tab_titles() -> None:
     at.run()
     assert not at.exception
     assert [t.label for t in at.tabs] == [
-        "1. Yield Simulator",
-        "2. Risk & IL Lab",
-        "3. Protocol Matrix",
-        "4. Live Data & Export",
-        "5. Portfolio (MPT)",
+        "1. Simulator",
+        "2. Risk & News",
+        "3. Compare",
+        "4. Export",
+        "5. Portfolio",
+        "6. Monte Carlo",
     ]
     assert any(b.label == "Refresh Data" for b in at.button)
 
@@ -196,6 +197,23 @@ def test_currency_formatting_helpers_and_tab_titles() -> None:
     assert not at.exception
     assert at.session_state["volatile_price_change_pct"] == 100
     assert at.session_state["sentiment_overlay_toggle"] is False
+
+    # Verify Tab 6 Monte Carlo renders and Live News Volatility Stress toggle works cleanly.
+    mc_labels = [m.label for m in at.metric]
+    assert "Median Final Value (P50)" in mc_labels
+    assert "95% Value at Risk (VaR)" in mc_labels
+    assert "95% Expected Shortfall (CVaR)" in mc_labels
+    assert "Probability of Profit" in mc_labels
+    assert "Prob. of Beating HODL" in mc_labels
+
+    at.toggle(key="mc_news_stress_toggle").set_value(True).run()
+    assert not at.exception
+    assert at.session_state["mc_news_stress_toggle"] is True
+    # Comparison table should appear in Tab 6 when stress toggle is ON.
+    assert any(
+        "Annualized Volatility" in df.value.get("Metric", pd.Series(dtype=str)).values
+        for df in at.dataframe
+    )
 
 
 def test_build_client_tearsheet_html_and_no_secrets() -> None:
