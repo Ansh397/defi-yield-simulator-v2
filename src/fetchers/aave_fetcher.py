@@ -78,6 +78,14 @@ AAVE_V3_TARGETS: tuple[ReserveTarget, ...] = (
         asset_address="0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
     ),
     ReserveTarget(
+        chain="Ethereum",
+        env_var="ALCHEMY_ETH_URL",
+        pool_address="0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+        asset_name="WBTC (Wrapped BTC)",
+        # Verified Ethereum WBTC ERC-20 contract (8 decimals).
+        asset_address="0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599",
+    ),
+    ReserveTarget(
         chain="Polygon",
         env_var="ALCHEMY_POLYGON_URL",
         pool_address="0x794a61358D6845594F94dc1DB02A252b5b4814aD",

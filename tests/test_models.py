@@ -17,8 +17,11 @@ from src.models import (
     assign_protocol_risk_score,
     calculate_annualized_volatility,
     calculate_impermanent_loss,
+    calculate_max_drawdown,
     calculate_sharpe_ratio,
+    run_historical_backtest,
     simulate_liquidity_pool,
+    simulate_portfolio_allocation,
     simulate_staking_or_lending,
     simulate_yield_farming,
 )
@@ -148,3 +151,194 @@ def test_protocol_risk_score_ordering() -> None:
         tvl_usd=2_603_278_573.0,
     )
     assert uni_poly["score"] > aave_eth["score"]
+
+
+def test_calculate_max_drawdown() -> None:
+    """Verify peak-to-trough drawdown (100 -> 120 -> 90 = -25.0%) and constant/empty safety."""
+    assert calculate_max_drawdown(pd.Series([100.0, 120.0, 90.0])) == pytest.approx(-0.25, abs=1e-9)
+    assert calculate_max_drawdown(pd.Series([100.0, 100.0, 100.0])) == 0.0
+    assert calculate_max_drawdown(pd.Series([100.0, 110.0, 130.0])) == 0.0
+    assert calculate_max_drawdown(pd.Series([], dtype=float)) == 0.0
+
+
+def test_run_historical_backtest_lending_and_lp() -> None:
+    """Verify run_historical_backtest outputs across WBTC lending, USDC lending, and LP."""
+    dates = pd.date_range("2026-06-16", periods=6, freq="D", tz="UTC")
+    prices_df = pd.DataFrame(
+        {
+            "BTC": [50000.0, 52000.0, 48000.0, 51000.0, 55000.0, 54000.0],
+            "ETH": [2000.0, 2100.0, 1900.0, 2050.0, 2200.0, 2150.0],
+            "USDC": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+            "COMP": [12.0, 12.5, 11.5, 12.0, 13.0, 12.8],
+        },
+        index=dates,
+    )
+
+    wbtc_record = {
+        "protocol": "Aave V3",
+        "chain": "Ethereum",
+        "strategy": "Lending",
+        "asset": "WBTC (Wrapped BTC)",
+        "apy": 0.02,
+    }
+    bt_wbtc = run_historical_backtest(
+        principal=1000.0,
+        strategy_record=wbtc_record,
+        historical_prices_df=prices_df,
+        gas_fee=15.0,
+    )
+    assert bt_wbtc["asset_symbol"] == "BTC"
+    assert len(bt_wbtc["daily_df"]) == len(dates)
+    assert list(bt_wbtc["daily_df"].columns) == [
+        "strategy_value",
+        "hodl_value",
+        "btc_benchmark_value",
+        "drawdown_pct",
+    ]
+    assert bt_wbtc["final_value"] > 0.0
+    assert bt_wbtc["btc_final_value"] == pytest.approx(1000.0 * (54000.0 / 50000.0), rel=1e-9)
+    assert bt_wbtc["max_drawdown_pct"] <= 0.0
+    assert (bt_wbtc["daily_df"]["drawdown_pct"] <= 0.0).all()
+
+    usdc_record = {
+        "protocol": "Aave V3",
+        "chain": "Ethereum",
+        "strategy": "Lending",
+        "asset": "USDC",
+        "apy": 0.05,
+    }
+    bt_usdc = run_historical_backtest(
+        principal=1000.0,
+        strategy_record=usdc_record,
+        historical_prices_df=prices_df,
+        gas_fee=0.0,
+        risk_free_rate=0.04,
+    )
+    assert bt_usdc["asset_symbol"] == "USDC"
+    assert bt_usdc["sharpe_floor_applied"] is True
+    assert bt_usdc["max_drawdown_pct"] == 0.0
+
+    lp_record = {
+        "protocol": "Uniswap V3",
+        "chain": "Ethereum",
+        "strategy": "Liquidity Pool (LP)",
+        "asset": "WETH / USDC (0.05%)",
+        "fee_apr": 0.10,
+        "apy": 0.10,
+    }
+    bt_lp = run_historical_backtest(
+        principal=1000.0,
+        strategy_record=lp_record,
+        historical_prices_df=prices_df,
+        gas_fee=15.0,
+        concentrated_v3=True,
+        range_pct=0.50,
+    )
+    assert bt_lp["asset_symbol"] == "ETH"
+    assert len(bt_lp["daily_df"]) == len(dates)
+    assert bt_lp["final_value"] > 0.0
+    assert bt_lp["max_drawdown_pct"] <= 0.0
+
+
+def test_simulate_portfolio_allocation_mpt_and_archetypes() -> None:
+    """Verify Markowitz diversification inequality, Sharpe, Max DD, and all 3 investor archetypes."""
+    dates = pd.date_range("2026-06-16", periods=30, freq="D", tz="UTC")
+    # Create negatively/imperfectly correlated BTC and ETH swings + steady USDC for diversification test.
+    btc_vals = [50000.0 * (1.0 + 0.02 * ((-1) ** i) + 0.002 * i) for i in range(30)]
+    eth_vals = [2000.0 * (1.0 - 0.015 * ((-1) ** i) + 0.003 * (i % 5)) for i in range(30)]
+    prices_df = pd.DataFrame(
+        {
+            "BTC": btc_vals,
+            "ETH": eth_vals,
+            "USDC": [1.0] * 30,
+            "COMP": [12.0] * 30,
+        },
+        index=dates,
+    )
+
+    strategy_records = [
+        {
+            "protocol": "Lido",
+            "chain": "Ethereum",
+            "strategy": "Liquid Staking",
+            "asset": "ETH (stETH)",
+            "apy": 0.025,
+            "protocol_tvl_usd": 14_000_000_000.0,
+        },
+        {
+            "protocol": "Aave V3",
+            "chain": "Ethereum",
+            "strategy": "Lending",
+            "asset": "USDC",
+            "apy": 0.033,
+            "protocol_tvl_usd": 13_700_000_000.0,
+        },
+        {
+            "protocol": "Aave V3",
+            "chain": "Polygon",
+            "strategy": "Lending",
+            "asset": "USDC (Native)",
+            "apy": 0.022,
+            "protocol_tvl_usd": 13_700_000_000.0,
+        },
+        {
+            "protocol": "Uniswap V3",
+            "chain": "Ethereum",
+            "strategy": "Liquidity Pool (LP)",
+            "asset": "WETH / USDC (0.05%)",
+            "fee_apr": 0.075,
+            "apy": 0.075,
+            "protocol_tvl_usd": 2_600_000_000.0,
+        },
+        {
+            "protocol": "Uniswap V3",
+            "chain": "Ethereum",
+            "strategy": "Liquidity Pool (LP)",
+            "asset": "WBTC / USDC (0.30%)",
+            "fee_apr": 0.103,
+            "apy": 0.103,
+            "protocol_tvl_usd": 2_600_000_000.0,
+        },
+    ]
+
+    archetypes = [
+        {
+            "Aave V3 — Polygon — Native USDC Lending": 0.60,
+            "Aave V3 — Ethereum — USDC Lending": 0.25,
+            "Lido — Ethereum — ETH Liquid Staking (stETH)": 0.15,
+        },
+        {
+            "Aave V3 — Polygon — Native USDC Lending": 0.35,
+            "Lido — Ethereum — ETH Liquid Staking (stETH)": 0.25,
+            "Uniswap V3 — Ethereum — WETH / USDC (0.05% LP)": 0.20,
+            "Uniswap V3 — Ethereum — WBTC / USDC (0.30% LP)": 0.20,
+        },
+        {
+            "Uniswap V3 — Ethereum — WBTC / USDC (0.30% LP)": 0.35,
+            "Uniswap V3 — Ethereum — WETH / USDC (0.05% LP)": 0.35,
+            "Lido — Ethereum — ETH Liquid Staking (stETH)": 0.30,
+        },
+    ]
+
+    for weights in archetypes:
+        mpt = simulate_portfolio_allocation(
+            weights=weights,
+            principal=10_000.0,
+            days=180,
+            strategy_records=strategy_records,
+            historical_prices_df=prices_df,
+            risk_free_rate=0.04,
+        )
+        assert mpt["portfolio_volatility"] <= mpt["weighted_avg_standalone_vol"] + 1e-9
+        assert mpt["diversification_benefit"] >= 0.0
+        assert mpt["portfolio_max_drawdown"] <= 0.0
+        assert isinstance(mpt["portfolio_sharpe"], float)
+        assert list(mpt["corr_df"].columns) == [
+            "BTC",
+            "ETH",
+            "USDC",
+            "ETH/USDC 50-50 LP",
+            "WBTC/USDC 50-50 LP",
+        ]
+        assert len(mpt["portfolio_daily_df"]) == len(dates)
+        assert mpt["holdings_df"]["Weight"].sum() == pytest.approx(1.0, abs=1e-9)

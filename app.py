@@ -22,10 +22,13 @@ from src.models import (
     calculate_impermanent_loss,
     calculate_lp_portfolio_volatility,
     calculate_sharpe_ratio,
+    run_historical_backtest,
     simulate_liquidity_pool,
+    simulate_portfolio_allocation,
     simulate_staking_or_lending,
     simulate_yield_farming,
 )
+from src.report_generator import build_client_tearsheet_html
 
 st.set_page_config(
     page_title="DeFi Yield & Risk Simulator",
@@ -47,6 +50,7 @@ class StrategyOption:
     kind: str  # "staking_lending", "farming", or "lp"
     category: str
     is_stablecoin_only: bool
+    volatile_asset: str = "ETH"
 
 
 STRATEGY_OPTIONS: tuple[StrategyOption, ...] = (
@@ -58,6 +62,7 @@ STRATEGY_OPTIONS: tuple[StrategyOption, ...] = (
         kind="staking_lending",
         category="Liquid Staking",
         is_stablecoin_only=False,
+        volatile_asset="ETH",
     ),
     StrategyOption(
         label="Aave V3 — Ethereum — USDC Lending",
@@ -67,6 +72,7 @@ STRATEGY_OPTIONS: tuple[StrategyOption, ...] = (
         kind="staking_lending",
         category="Lending",
         is_stablecoin_only=True,
+        volatile_asset="USDC",
     ),
     StrategyOption(
         label="Aave V3 — Ethereum — WETH Lending",
@@ -76,6 +82,17 @@ STRATEGY_OPTIONS: tuple[StrategyOption, ...] = (
         kind="staking_lending",
         category="Lending",
         is_stablecoin_only=False,
+        volatile_asset="ETH",
+    ),
+    StrategyOption(
+        label="Aave V3 — Ethereum — WBTC (Wrapped BTC) Lending",
+        protocol="Aave V3",
+        chain="Ethereum",
+        asset="WBTC (Wrapped BTC)",
+        kind="staking_lending",
+        category="Lending",
+        is_stablecoin_only=False,
+        volatile_asset="BTC",
     ),
     StrategyOption(
         label="Aave V3 — Polygon — Native USDC Lending",
@@ -85,6 +102,7 @@ STRATEGY_OPTIONS: tuple[StrategyOption, ...] = (
         kind="staking_lending",
         category="Lending",
         is_stablecoin_only=True,
+        volatile_asset="USDC",
     ),
     StrategyOption(
         label="Aave V3 — Polygon — WETH Lending",
@@ -94,6 +112,7 @@ STRATEGY_OPTIONS: tuple[StrategyOption, ...] = (
         kind="staking_lending",
         category="Lending",
         is_stablecoin_only=False,
+        volatile_asset="ETH",
     ),
     StrategyOption(
         label="Compound V3 — Ethereum — USDC Lending + COMP Farming",
@@ -103,6 +122,7 @@ STRATEGY_OPTIONS: tuple[StrategyOption, ...] = (
         kind="farming",
         category="Yield Farming",
         is_stablecoin_only=True,
+        volatile_asset="USDC",
     ),
     StrategyOption(
         label="Uniswap V3 — Ethereum — WETH / USDC (0.05% LP)",
@@ -112,6 +132,17 @@ STRATEGY_OPTIONS: tuple[StrategyOption, ...] = (
         kind="lp",
         category="Liquidity Pool",
         is_stablecoin_only=False,
+        volatile_asset="ETH",
+    ),
+    StrategyOption(
+        label="Uniswap V3 — Ethereum — WBTC / USDC (0.30% LP)",
+        protocol="Uniswap V3",
+        chain="Ethereum",
+        asset="WBTC / USDC (0.30%)",
+        kind="lp",
+        category="Liquidity Pool",
+        is_stablecoin_only=False,
+        volatile_asset="BTC",
     ),
     StrategyOption(
         label="Uniswap V3 — Polygon — WETH / USDC.e (0.05% LP)",
@@ -121,6 +152,7 @@ STRATEGY_OPTIONS: tuple[StrategyOption, ...] = (
         kind="lp",
         category="Liquidity Pool",
         is_stablecoin_only=False,
+        volatile_asset="ETH",
     ),
 )
 
@@ -202,16 +234,62 @@ def _render_status_banner(snapshot: dict[str, Any]) -> None:
             st.rerun()
 
 
+def _apply_stress_preset(
+    preset_name: str,
+    price_pct: int,
+    comp_pct: int,
+    eth_gas: float,
+    poly_gas: float,
+) -> None:
+    """Apply a one-click stress-test preset safely inside a Streamlit on_click callback."""
+    selected_label = st.session_state.get("selected_strategy_label", STRATEGY_OPTIONS[0].label)
+    chain = OPTION_BY_LABEL.get(selected_label, STRATEGY_OPTIONS[0]).chain
+    st.session_state["volatile_price_change_pct"] = price_pct
+    st.session_state["comp_price_change_pct_value"] = comp_pct
+    st.session_state["comp_price_change_pct"] = comp_pct
+    st.session_state["gas_fee_usd"] = eth_gas if chain == "Ethereum" else poly_gas
+    st.session_state["last_selected_chain"] = chain
+    st.session_state["active_stress_preset"] = preset_name
+
+
 def _render_sidebar() -> dict[str, Any]:
     """Render sidebar simulation controls and return user-selected parameters."""
     st.sidebar.header("Simulation Controls")
 
+    if "selected_strategy_label" not in st.session_state:
+        st.session_state["selected_strategy_label"] = STRATEGY_OPTIONS[0].label
+
     selected_label = st.sidebar.selectbox(
         "Strategy / Protocol",
         options=[opt.label for opt in STRATEGY_OPTIONS],
+        key="selected_strategy_label",
         help="Choose a DeFi protocol, blockchain network, and yield strategy.",
     )
     option = OPTION_BY_LABEL[selected_label]
+
+    st.sidebar.markdown("**Quick Stress-Test Presets**")
+    p_col1, p_col2, p_col3 = st.sidebar.columns(3)
+    with p_col1:
+        st.button(
+            "Crash (-50%)",
+            on_click=_apply_stress_preset,
+            args=("Crash (-50%)", -50, -50, 40.0, 0.50),
+            width="stretch",
+        )
+    with p_col2:
+        st.button(
+            "Sideways (0%)",
+            on_click=_apply_stress_preset,
+            args=("Sideways (0%)", 0, 0, 15.0, 0.10),
+            width="stretch",
+        )
+    with p_col3:
+        st.button(
+            "Bull (+100%)",
+            on_click=_apply_stress_preset,
+            args=("Bull (+100%)", 100, 50, 25.0, 0.25),
+            width="stretch",
+        )
 
     principal = st.sidebar.number_input(
         "Investment Amount (USD)",
@@ -231,14 +309,17 @@ def _render_sidebar() -> dict[str, Any]:
         help="Holding period in days used to project compounding, rewards, and fees.",
     )
 
+    if "volatile_price_change_pct" not in st.session_state:
+        st.session_state["volatile_price_change_pct"] = 0
+
     price_change_pct = st.sidebar.slider(
         "Expected Volatile Token Price Change (%)",
         min_value=-50,
         max_value=200,
-        value=0,
         step=5,
+        key="volatile_price_change_pct",
         help=(
-            "Assumed percentage change in the volatile asset price (e.g., ETH/WETH) "
+            "Assumed percentage change in the volatile asset price (e.g., ETH/WETH or BTC/WBTC) "
             "from entry to exit."
         ),
     )
@@ -248,19 +329,22 @@ def _render_sidebar() -> dict[str, Any]:
             "Note: For stablecoin-only deposits (USDC), the underlying token price ratio stays ~1.0x."
         )
 
-    comp_price_change_pct = 0
+    comp_price_change_pct = int(st.session_state.get("comp_price_change_pct_value", 0))
     if option.kind == "farming":
+        if "comp_price_change_pct" not in st.session_state:
+            st.session_state["comp_price_change_pct"] = comp_price_change_pct
         comp_price_change_pct = st.sidebar.slider(
             "Expected COMP Reward Token Price Change (%)",
             min_value=-50,
             max_value=100,
-            value=0,
             step=5,
+            key="comp_price_change_pct",
             help=(
                 "Sensitivity check on the COMP governance reward token price over "
                 "your investment horizon."
             ),
         )
+        st.session_state["comp_price_change_pct_value"] = comp_price_change_pct
 
     risk_free_rate_pct = st.sidebar.slider(
         "Risk-Free Rate (US T-Bill Benchmark %)",
@@ -388,19 +472,20 @@ def _compute_strategy_volatility(
     prices_df: pd.DataFrame,
 ) -> tuple[float, str, str]:
     """Compute 180-day annualized volatility and return (vol, primary_token, label)."""
+    primary = option.volatile_asset
     if option.kind == "lp":
-        if "ETH" in prices_df.columns and "USDC" in prices_df.columns:
-            vol = calculate_lp_portfolio_volatility(prices_df["ETH"], prices_df["USDC"])
+        if primary in prices_df.columns and "USDC" in prices_df.columns:
+            vol = calculate_lp_portfolio_volatility(prices_df[primary], prices_df["USDC"])
         else:
             vol = 0.0
-        return vol, "ETH", "50/50 ETH + USDC LP (180d)"
+        return vol, primary, f"50/50 {primary} + USDC LP (180d)"
 
     if option.is_stablecoin_only:
         vol = calculate_annualized_volatility(prices_df["USDC"]) if "USDC" in prices_df else 0.0
         return vol, "USDC", "USDC (180d)"
 
-    vol = calculate_annualized_volatility(prices_df["ETH"]) if "ETH" in prices_df else 0.0
-    return vol, "ETH", "ETH (180d)"
+    vol = calculate_annualized_volatility(prices_df[primary]) if primary in prices_df else 0.0
+    return vol, primary, f"{primary} (180d)"
 
 
 def _build_roi_chart(daily_df: pd.DataFrame, strategy_name: str) -> go.Figure:
@@ -480,6 +565,11 @@ def _render_executive_takeaway(
             f"**Yield Breakdown:** Base USDC lending interest contributed **${base_yield:,.2f}**, "
             f"while uncompounded COMP token rewards contributed **${reward_yield:,.2f}**{reward_note}."
         )
+        if "WBTC" in option.asset:
+            lines.append(
+                "**Token Note:** WBTC (`0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599`) provides 1:1 "
+                "Bitcoin-backed ERC-20 liquidity on Ethereum, mapped here to BTC's 180-day price & volatility series."
+            )
     elif option.kind == "lp":
         lines.append(
             f"**LP Mechanics:** Estimated swap fees earned were **${sim['fees_earned']:,.2f}**, "
@@ -490,52 +580,195 @@ def _render_executive_takeaway(
                 "**Token Note:** This Polygon Uniswap V3 pool uses **bridged PoS USDC.e** "
                 "(`0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174`), unlike Aave V3 Polygon which uses native USDC."
             )
+        elif "WBTC" in option.asset:
+            lines.append(
+                "**Token Note:** WBTC (`0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599`) provides 1:1 "
+                "Bitcoin-backed ERC-20 liquidity on Ethereum, paired with native USDC at the 0.30% fee tier."
+            )
         if params["concentrated"] and not sim["in_range"]:
             lines.append(f"**Range Alert:** {sim['note']}")
 
     st.info("\n\n".join(lines))
 
 
+def _build_historical_backtest_chart(backtest: dict[str, Any], option: StrategyOption) -> go.Figure:
+    """Build 2-row dark-mode Plotly chart for 180-day empirical backtest & underwater drawdown."""
+    daily_df = backtest["daily_df"]
+    asset_symbol = backtest["asset_symbol"]
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
+        vertical_spacing=0.10,
+        row_heights=[0.65, 0.35],
+        subplot_titles=(
+            f"180-Day Empirical Portfolio Trajectory: {option.label}",
+            "Strategy Underwater Drawdown (%)",
+        ),
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=daily_df.index,
+            y=daily_df["strategy_value"],
+            mode="lines",
+            name="DeFi Strategy Value (USD)",
+            line={"color": "#10B981", "width": 3},
+            hovertemplate="%{x|%Y-%m-%d}<br>Strategy: $%{y:,.2f}<extra></extra>",
+        ),
+        row=1,
+        col=1,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=daily_df.index,
+            y=daily_df["hodl_value"],
+            mode="lines",
+            name=f"Same-Asset HODL ({asset_symbol}, USD)",
+            line={"color": "#60A5FA", "width": 2, "dash": "dash"},
+            hovertemplate="%{x|%Y-%m-%d}<br>Same-Asset HODL: $%{y:,.2f}<extra></extra>",
+        ),
+        row=1,
+        col=1,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=daily_df.index,
+            y=daily_df["btc_benchmark_value"],
+            mode="lines",
+            name="Bitcoin (BTC) HODL Benchmark (USD)",
+            line={"color": "#F59E0B", "width": 2, "dash": "dot"},
+            hovertemplate="%{x|%Y-%m-%d}<br>BTC HODL: $%{y:,.2f}<extra></extra>",
+        ),
+        row=1,
+        col=1,
+    )
+
+    drawdown_pct = daily_df["drawdown_pct"] * 100.0
+    fig.add_trace(
+        go.Scatter(
+            x=daily_df.index,
+            y=drawdown_pct,
+            mode="lines",
+            name="Underwater Drawdown (%)",
+            line={"color": "#EF4444", "width": 2},
+            fill="tozeroy",
+            fillcolor="rgba(239, 68, 68, 0.25)",
+            hovertemplate="%{x|%Y-%m-%d}<br>Drawdown: %{y:.2f}%<extra></extra>",
+        ),
+        row=2,
+        col=1,
+    )
+
+    fig.update_yaxes(title_text="Portfolio Value (USD)", tickprefix="$", tickformat=",.2f", row=1, col=1)
+    fig.update_yaxes(title_text="Drawdown (%)", ticksuffix="%", row=2, col=1)
+    fig.update_xaxes(title_text="Date (UTC)", row=2, col=1)
+    fig.update_layout(
+        template="plotly_dark",
+        paper_bgcolor="#0E1117",
+        plot_bgcolor="#161B22",
+        font={"color": "#E2E8F0"},
+        hovermode="x unified",
+        height=620,
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.04, "xanchor": "right", "x": 1},
+        margin={"l": 20, "r": 20, "t": 75, "b": 20},
+    )
+    return fig
+
+
 def _render_tab_1(
     option: StrategyOption,
     record: dict[str, Any],
     sim: dict[str, Any],
+    backtest: dict[str, Any],
     params: dict[str, Any],
 ) -> None:
-    """Render Tab 1: ROI & Yield Simulator."""
-    c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric(
-        "Projected Final Value",
-        f"${sim['final_value']:,.2f}",
-        delta=f"${sim['final_value'] - sim['hodl_final_value']:+,.2f} vs HODL",
+    """Render Tab 1: ROI & Yield Simulator (Forward Projection or 180-Day Historical Backtest)."""
+    mode = st.radio(
+        "Simulation Mode",
+        options=[
+            "Forward Scenario Projection",
+            "180-Day Historical Backtest (Real Market Replay)",
+        ],
+        horizontal=True,
+        key="tab1_simulation_mode",
     )
-    c2.metric(
-        "Net Profit (USD)",
-        f"${sim['net_profit']:,.2f}",
-        delta=f"Gas: -${params['gas_fee']:,.2f}",
+
+    if mode == "Forward Scenario Projection":
+        c1, c2, c3, c4, c5 = st.columns(5)
+        c1.metric(
+            "Projected Final Value",
+            f"${sim['final_value']:,.2f}",
+            delta=f"${sim['final_value'] - sim['hodl_final_value']:+,.2f} vs HODL",
+        )
+        c2.metric(
+            "Net Profit (USD)",
+            f"${sim['net_profit']:,.2f}",
+            delta=f"Gas: -${params['gas_fee']:,.2f}",
+            delta_color="off",
+        )
+        c3.metric(
+            "Total ROI (%)",
+            f"{sim['roi_pct'] * 100:.2f}%",
+            delta=f"Ann: {sim['annualized_return'] * 100:.2f}%",
+        )
+        c4.metric(
+            sim["effective_rate_label"],
+            f"{sim['effective_rate'] * 100:.2f}%",
+        )
+        c5.metric(
+            "Impermanent Loss (%)",
+            sim["il_display"],
+            delta=sim["il_delta"],
+            delta_color="inverse" if sim["il_delta"] else "off",
+        )
+
+        fig = _build_roi_chart(sim["daily_df"], option.label)
+        st.plotly_chart(fig, width="stretch")
+
+        st.subheader("Executive Takeaway")
+        _render_executive_takeaway(option, record, sim, params)
+        return
+
+    b1, b2, b3, b4, b5 = st.columns(5)
+    b1.metric(
+        "Backtest Final Value (USD)",
+        f"${backtest['final_value']:,.2f}",
+        delta=f"${backtest['vs_hodl_usd']:+,.2f} vs HODL",
+    )
+    b2.metric(
+        "Realized Return (%)",
+        f"{backtest['total_return_pct'] * 100:.2f}%",
+        delta=f"Ann: {backtest['annualized_return_pct'] * 100:.2f}%",
+    )
+    b3.metric(
+        "Max Drawdown (%)",
+        f"{backtest['max_drawdown_pct'] * 100:.2f}%",
+        delta="Peak-to-trough",
         delta_color="off",
     )
-    c3.metric(
-        "Total ROI (%)",
-        f"{sim['roi_pct'] * 100:.2f}%",
-        delta=f"Ann: {sim['annualized_return'] * 100:.2f}%",
+    b4.metric(
+        "Realized Sharpe Ratio",
+        f"{backtest['realized_sharpe']:.2f}",
+        delta=f"Vol: {backtest['realized_volatility'] * 100:.2f}%",
+        delta_color="off",
     )
-    c4.metric(
-        sim["effective_rate_label"],
-        f"{sim['effective_rate'] * 100:.2f}%",
-    )
-    c5.metric(
-        "Impermanent Loss (%)",
-        sim["il_display"],
-        delta=sim["il_delta"],
-        delta_color="inverse" if sim["il_delta"] else "off",
+    b5.metric(
+        "Outperformance vs. BTC HODL (USD)",
+        f"${backtest['vs_btc_usd']:+,.2f}",
+        delta=f"BTC HODL: ${backtest['btc_final_value']:,.2f}",
     )
 
-    fig = _build_roi_chart(sim["daily_df"], option.label)
-    st.plotly_chart(fig, width="stretch")
+    bt_fig = _build_historical_backtest_chart(backtest, option)
+    st.plotly_chart(bt_fig, width="stretch")
 
-    st.subheader("Executive Takeaway")
-    _render_executive_takeaway(option, record, sim, params)
+    st.info(
+        f"**Backtest Methodology ({backtest['start_date']} → {backtest['end_date']}):** "
+        f"Asset valuations replay real 180-day daily CoinGecko price history for "
+        f"**{backtest['asset_symbol']}** and **BTC**, while protocol yields hold today's live "
+        f"on-chain APY / Fee APR constant across the window (DefiLlama discontinued free "
+        f"historical yield chart endpoints in Nov 2026)."
+    )
 
 
 def _build_il_curve_chart(
@@ -808,7 +1041,7 @@ def _render_tab_2(
 - **APY Compounding:** `(1 + APR / n)^n - 1` (`n = 365` for Lido, `31,536,000` seconds/yr for Aave V3 & Compound V3).
 - **Aave V3 RAY Conversion:** `APR = currentLiquidityRate / 10^27`.
 - **Compound V3 Base + COMP Speed:** `base_apr = (getSupplyRate * 31,536,000) / 10^18`; `comp_apr = (speed / scale * 31,536,000 * COMP_USD) / total_supply_usd`.
-- **Uniswap V3 Fee APR:** `(24h_volume * 0.0005 * 365) / pool_tvl_usd`.
+- **Uniswap V3 Fee APR:** `(24h_volume * fee_tier * 365) / pool_tvl_usd` (`0.0005` for 0.05% WETH pools, `0.003` for 0.30% WBTC/USDC).
 - **50/50 AMM Impermanent Loss:** `(2 * sqrt(r)) / (1 + r) - 1`.
 - **365-Day Log Volatility & Sharpe:** `std(ln(P_t / P_{t-1})) * sqrt(365)` and `(R_p - R_f) / sigma`.
                 """
@@ -834,7 +1067,7 @@ def _build_comparison_dataframe(
     prices_df: pd.DataFrame,
     params: dict[str, Any],
 ) -> pd.DataFrame:
-    """Simulate all 8 live strategies under current sidebar assumptions."""
+    """Simulate all live strategies under current sidebar assumptions."""
     selected_chain = params["option"].chain
     rows: list[dict[str, Any]] = []
 
@@ -878,7 +1111,7 @@ def _build_comparison_dataframe(
 
         chain_short = "ETH" if opt.chain == "Ethereum" else "POL"
         proto_short = "Uni" if opt.protocol == "Uniswap V3" else opt.protocol.replace(" V3", "")
-        asset_short = "LP" if opt.kind == "lp" else opt.asset.split()[0]
+        asset_short = f"{opt.asset.split()[0]} LP" if opt.kind == "lp" else opt.asset.split()[0]
         chart_label = f"{proto_short} {chain_short} ({asset_short})"
 
         rows.append(
@@ -958,7 +1191,7 @@ def _build_risk_return_scatter(comp_df: pd.DataFrame) -> go.Figure:
             "Risk Score (1-10)": ":.1f",
             "Protocol TVL (USD)": False,
         },
-        title="Risk vs. Return Across All 8 DeFi Strategies (Bubble Size = Protocol TVL)",
+        title=f"Risk vs. Return Across All {len(plot_df)} DeFi Strategies (Bubble Size = Protocol TVL)",
         template="plotly_white",
     )
     for trace in fig.data:
@@ -987,7 +1220,7 @@ def _build_risk_return_scatter(comp_df: pd.DataFrame) -> go.Figure:
 def _render_tab_3(comp_df: pd.DataFrame, params: dict[str, Any]) -> None:
     """Render Tab 3: Protocol Comparison."""
     st.caption(
-        f"Comparing all 8 live markets for **${params['principal']:,.2f}** over **{params['days']} days** "
+        f"Comparing all {len(comp_df)} live markets for **${params['principal']:,.2f}** over **{params['days']} days** "
         f"(Risk-Free Rate: **{params['risk_free_rate'] * 100:.2f}%**; Gas Fee: "
         f"**${params['gas_fee']:,.2f}** on {params['option'].chain}, "
         f"**${0.10 if params['option'].chain == 'Ethereum' else 15.00:,.2f}** default on the alternate chain)."
@@ -1099,6 +1332,8 @@ def _render_tab_4(
     snapshot: dict[str, Any],
     option: StrategyOption,
     sim: dict[str, Any],
+    backtest: dict[str, Any],
+    mpt_result: dict[str, Any] | None,
     comp_df: pd.DataFrame,
     params: dict[str, Any],
 ) -> None:
@@ -1124,11 +1359,16 @@ def _render_tab_4(
         "(`0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174`), which carries bridge-contract provenance. "
         "In contrast, **Aave V3 Polygon** (`0x794a61358D6845594F94dc1DB02A252b5b4814aD`) uses "
         "**Circle native USDC** (`0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359`), which is issued "
-        "natively by Circle on Polygon without third-party bridge wrapping."
+        "natively by Circle on Polygon without third-party bridge wrapping.\n\n"
+        "**Bitcoin (WBTC) Note:** "
+        "Both **Aave V3 Ethereum WBTC Lending** and **Uniswap V3 Ethereum WBTC / USDC (0.30%)** "
+        "(`0x99ac8cA7087fA4A2A1FB6357269965A2014ABc35`) use **WBTC** "
+        "(`0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599`, 8 decimals), representing 1:1 Bitcoin-backed "
+        "ERC-20 liquidity on Ethereum."
     )
 
-    st.subheader("Export Results (CSV)")
-    col_dl1, col_dl2 = st.columns(2)
+    st.subheader("Export Results (CSV & Client Tear-Sheet)")
+    col_dl1, col_dl2, col_dl3 = st.columns(3)
     with col_dl1:
         sim_csv_bytes = _build_simulation_export_csv(option, sim, params)
         st.download_button(
@@ -1141,12 +1381,363 @@ def _render_tab_4(
     with col_dl2:
         comp_csv_bytes = comp_df[COMPARISON_DISPLAY_COLUMNS].to_csv(index=False).encode("utf-8")
         st.download_button(
-            label="Download All 8 Protocols Comparison (CSV)",
+            label=f"Download All {len(comp_df)} Protocols Comparison (CSV)",
             data=comp_csv_bytes,
             file_name="protocol_comparison.csv",
             mime="text/csv",
             width="stretch",
         )
+    with col_dl3:
+        tearsheet_html = build_client_tearsheet_html(
+            snapshot=snapshot,
+            strategy_label=option.label,
+            params=params,
+            sim=sim,
+            backtest=backtest,
+            mpt_result=mpt_result,
+        )
+        st.download_button(
+            label="Download Client Investment Tear-Sheet (HTML / Print to PDF)",
+            data=tearsheet_html.encode("utf-8"),
+            file_name="defi_client_tearsheet.html",
+            mime="text/html",
+            width="stretch",
+        )
+
+
+INVESTOR_ARCHETYPES: dict[str, dict[str, float]] = {
+    "Conservative Yield": {
+        "Aave V3 — Polygon — Native USDC Lending": 60.0,
+        "Aave V3 — Ethereum — USDC Lending": 25.0,
+        "Lido — Ethereum — ETH Liquid Staking (stETH)": 15.0,
+    },
+    "Balanced Growth": {
+        "Aave V3 — Polygon — Native USDC Lending": 35.0,
+        "Lido — Ethereum — ETH Liquid Staking (stETH)": 25.0,
+        "Uniswap V3 — Ethereum — WETH / USDC (0.05% LP)": 20.0,
+        "Uniswap V3 — Ethereum — WBTC / USDC (0.30% LP)": 20.0,
+    },
+    "Crypto-Native Alpha": {
+        "Uniswap V3 — Ethereum — WBTC / USDC (0.30% LP)": 35.0,
+        "Uniswap V3 — Ethereum — WETH / USDC (0.05% LP)": 35.0,
+        "Lido — Ethereum — ETH Liquid Staking (stETH)": 30.0,
+    },
+}
+
+
+def _apply_investor_archetype(archetype_name: str) -> None:
+    """Apply an investor archetype weight mix safely inside a Streamlit on_click callback."""
+    preset = INVESTOR_ARCHETYPES[archetype_name]
+    for idx, opt in enumerate(STRATEGY_OPTIONS):
+        st.session_state[f"mpt_weight_{idx}"] = float(preset.get(opt.label, 0.0))
+    st.session_state["active_mpt_archetype"] = archetype_name
+
+
+def _build_mpt_allocation_donut(holdings_df: pd.DataFrame) -> go.Figure:
+    """Build dark-mode donut chart of normalized portfolio weights by strategy."""
+    fig = go.Figure(
+        data=[
+            go.Pie(
+                labels=holdings_df["Strategy"],
+                values=holdings_df["Weight (%)"],
+                hole=0.52,
+                textinfo="label+percent",
+                textposition="outside",
+                marker={
+                    "colors": ["#10B981", "#3B82F6", "#F59E0B", "#A855F7", "#EC4899", "#06B6D4"],
+                    "line": {"color": "#0E1117", "width": 2},
+                },
+                hovertemplate="%{label}<br>Weight: %{value:.2f}%<extra></extra>",
+            )
+        ]
+    )
+    fig.update_layout(
+        title="Normalized Portfolio Allocation (%)",
+        template="plotly_dark",
+        paper_bgcolor="#0E1117",
+        plot_bgcolor="#161B22",
+        font={"color": "#E2E8F0"},
+        showlegend=False,
+        height=420,
+        margin={"l": 20, "r": 20, "t": 55, "b": 20},
+    )
+    return fig
+
+
+def _build_correlation_heatmap(corr_df: pd.DataFrame) -> go.Figure:
+    """Build annotated dark-mode 180-day asset log-return correlation heatmap."""
+    z_vals = np.round(corr_df.values, 2)
+    fig = go.Figure(
+        data=[
+            go.Heatmap(
+                z=z_vals,
+                x=list(corr_df.columns),
+                y=list(corr_df.index),
+                text=z_vals,
+                texttemplate="%{text:.2f}",
+                textfont={"color": "#F8FAFC", "size": 12},
+                colorscale="Tealrose",
+                zmin=-1.0,
+                zmax=1.0,
+                colorbar={"title": "Corr"},
+                hovertemplate="%{y} vs %{x}: %{z:.2f}<extra></extra>",
+            )
+        ]
+    )
+    fig.update_layout(
+        title="180-Day Daily Log-Return Correlation Matrix",
+        template="plotly_dark",
+        paper_bgcolor="#0E1117",
+        plot_bgcolor="#161B22",
+        font={"color": "#E2E8F0"},
+        height=420,
+        margin={"l": 20, "r": 20, "t": 55, "b": 20},
+        yaxis={"autorange": "reversed"},
+    )
+    return fig
+
+
+def _build_portfolio_backtest_chart(mpt: dict[str, Any]) -> go.Figure:
+    """Build dark-mode 180-day empirical portfolio backtest vs. 100% BTC & 100% ETH HODL."""
+    daily_df = mpt["portfolio_daily_df"]
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=daily_df.index,
+            y=daily_df["portfolio_value"],
+            mode="lines",
+            name="MPT Portfolio (USD)",
+            line={"color": "#10B981", "width": 3},
+            hovertemplate="%{x|%Y-%m-%d}<br>Portfolio: $%{y:,.2f}<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=daily_df.index,
+            y=daily_df["btc_hodl_value"],
+            mode="lines",
+            name="100% BTC HODL (USD)",
+            line={"color": "#F59E0B", "width": 2, "dash": "dot"},
+            hovertemplate="%{x|%Y-%m-%d}<br>100% BTC HODL: $%{y:,.2f}<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=daily_df.index,
+            y=daily_df["eth_hodl_value"],
+            mode="lines",
+            name="100% ETH HODL (USD)",
+            line={"color": "#60A5FA", "width": 2, "dash": "dash"},
+            hovertemplate="%{x|%Y-%m-%d}<br>100% ETH HODL: $%{y:,.2f}<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        title=(
+            f"180-Day Portfolio Backtest vs. Single-Asset HODL "
+            f"(Portfolio Max DD: {mpt['portfolio_max_drawdown'] * 100:.2f}% | "
+            f"BTC DD: {mpt['btc_max_drawdown'] * 100:.2f}% | "
+            f"ETH DD: {mpt['eth_max_drawdown'] * 100:.2f}%)"
+        ),
+        xaxis_title="Date (UTC)",
+        yaxis_title="Portfolio Value (USD)",
+        yaxis_tickprefix="$",
+        yaxis_tickformat=",.2f",
+        template="plotly_dark",
+        paper_bgcolor="#0E1117",
+        plot_bgcolor="#161B22",
+        font={"color": "#E2E8F0"},
+        hovermode="x unified",
+        height=460,
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        margin={"l": 20, "r": 20, "t": 65, "b": 20},
+    )
+    return fig
+
+
+def _ensure_mpt_weights_initialized() -> dict[str, float]:
+    """Initialize Tab 5 MPT weight keys once and return current strategy -> pct mapping."""
+    weights_pct: dict[str, float] = {}
+    for idx, opt in enumerate(STRATEGY_OPTIONS):
+        key = f"mpt_weight_{idx}"
+        if key not in st.session_state:
+            st.session_state[key] = float(
+                INVESTOR_ARCHETYPES["Balanced Growth"].get(opt.label, 0.0)
+            )
+        weights_pct[opt.label] = float(st.session_state[key])
+    return weights_pct
+
+
+def _compute_mpt_from_weights(
+    raw_weights_pct: dict[str, float],
+    snapshot: dict[str, Any],
+    prices_df: pd.DataFrame,
+    params: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Compute Markowitz portfolio metrics when total weight > 0, else return None."""
+    decimal_weights = {lbl: pct / 100.0 for lbl, pct in raw_weights_pct.items() if pct > 0.0}
+    if not decimal_weights:
+        return None
+    eth_gas = params["gas_fee"] if params["option"].chain == "Ethereum" else 15.0
+    poly_gas = params["gas_fee"] if params["option"].chain == "Polygon" else 0.10
+    comp_change_pct = (params["comp_price_ratio"] - 1.0) * 100.0
+    return simulate_portfolio_allocation(
+        weights=decimal_weights,
+        principal=params["principal"],
+        days=params["days"],
+        strategy_records=snapshot.get("strategies", []),
+        historical_prices_df=prices_df,
+        price_change_pct=float(params["volatile_price_change_pct"]),
+        comp_change_pct=comp_change_pct,
+        risk_free_rate=params["risk_free_rate"],
+        eth_gas=eth_gas,
+        poly_gas=poly_gas,
+    )
+
+
+def _render_tab_5(
+    mpt: dict[str, Any] | None,
+    params: dict[str, Any],
+) -> None:
+    """Render Tab 5: Portfolio Allocator (MPT)."""
+    st.subheader("Investor Archetype Presets")
+    a_col1, a_col2, a_col3 = st.columns(3)
+    with a_col1:
+        st.button(
+            "Conservative Yield",
+            on_click=_apply_investor_archetype,
+            args=("Conservative Yield",),
+            width="stretch",
+        )
+    with a_col2:
+        st.button(
+            "Balanced Growth",
+            on_click=_apply_investor_archetype,
+            args=("Balanced Growth",),
+            width="stretch",
+        )
+    with a_col3:
+        st.button(
+            "Crypto-Native Alpha",
+            on_click=_apply_investor_archetype,
+            args=("Crypto-Native Alpha",),
+            width="stretch",
+        )
+
+    st.markdown("**Custom Strategy Allocation Weights (%)**")
+    raw_weights_pct: dict[str, float] = {}
+    left_col, right_col = st.columns(2)
+    for idx, opt in enumerate(STRATEGY_OPTIONS):
+        key = f"mpt_weight_{idx}"
+        target_col = left_col if idx % 2 == 0 else right_col
+        with target_col:
+            val = st.number_input(
+                f"{opt.label} (%)",
+                min_value=0.0,
+                max_value=100.0,
+                step=5.0,
+                format="%.1f",
+                key=key,
+            )
+            raw_weights_pct[opt.label] = float(val)
+
+    total_pct = sum(raw_weights_pct.values())
+    if abs(total_pct - 100.0) <= 0.01:
+        st.success(f"**Total Allocation: {total_pct:.1f}%**")
+    elif total_pct > 0.0:
+        st.warning(
+            f"**Total Allocation: {total_pct:.1f}%** — Does not equal 100%; "
+            "weights are auto-normalized proportionally for all MPT and simulation calculations."
+        )
+    else:
+        st.error("**Total Allocation: 0.0%** — Allocate greater than 0% to at least one strategy.")
+        return
+
+    if mpt is None:
+        return
+
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric(
+        "Projected Portfolio Value (USD)",
+        f"${mpt['portfolio_final_value']:,.2f}",
+        delta=f"Net: ${mpt['portfolio_net_profit']:+,.2f}",
+    )
+    k2.metric(
+        "Portfolio ROI (%)",
+        f"{mpt['portfolio_roi_pct'] * 100:.2f}%",
+        delta=f"Blended APY: {mpt['blended_apy'] * 100:.2f}%",
+    )
+    k3.metric(
+        "Covariance-Adjusted Volatility (%)",
+        f"{mpt['portfolio_volatility'] * 100:.2f}%",
+        delta=f"Standalone Avg: {mpt['weighted_avg_standalone_vol'] * 100:.2f}%",
+        delta_color="off",
+    )
+    k4.metric(
+        "Portfolio Sharpe Ratio",
+        f"{mpt['portfolio_sharpe']:.2f}",
+        delta=f"Rf: {params['risk_free_rate'] * 100:.2f}%",
+        delta_color="off",
+    )
+    k5.metric(
+        "Diversification Benefit (% Vol Saved)",
+        f"{mpt['diversification_benefit'] * 100:.2f}%",
+        delta=f"Risk Score: {mpt['weighted_risk_score']:.1f} / 10",
+        delta_color="off",
+    )
+
+    chart_col1, chart_col2 = st.columns(2)
+    with chart_col1:
+        st.plotly_chart(_build_mpt_allocation_donut(mpt["holdings_df"]), width="stretch")
+    with chart_col2:
+        st.plotly_chart(_build_correlation_heatmap(mpt["corr_df"]), width="stretch")
+
+    st.plotly_chart(_build_portfolio_backtest_chart(mpt), width="stretch")
+
+    st.dataframe(
+        mpt["holdings_df"][
+            [
+                "Strategy",
+                "Weight (%)",
+                "Allocation (USD)",
+                "Live Rate (%)",
+                "Projected Final (USD)",
+                "Standalone Vol (%)",
+                "Risk Score (1-10)",
+            ]
+        ],
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Weight (%)": st.column_config.NumberColumn(format="%.2f%%"),
+            "Allocation (USD)": st.column_config.NumberColumn(format="$%,.2f"),
+            "Live Rate (%)": st.column_config.NumberColumn(format="%.2f%%"),
+            "Projected Final (USD)": st.column_config.NumberColumn(format="$%,.2f"),
+            "Standalone Vol (%)": st.column_config.NumberColumn(format="%.2f%%"),
+            "Risk Score (1-10)": st.column_config.NumberColumn(format="%.1f"),
+        },
+    )
+
+    with st.expander("Markowitz MPT Formulas vs. Modeling Assumptions", expanded=False):
+        col_m1, col_m2 = st.columns(2)
+        with col_m1:
+            st.markdown(
+                """
+**Standard Markowitz Portfolio Formulas (`[STANDARD MARKOWITZ FORMULA]`)**
+- **Annualized Covariance Matrix:** $\\Sigma = 365 \\cdot \\text{Cov}(r_{\\text{daily}})$ across 180-day daily log returns.
+- **Portfolio Volatility:** $\\sigma_p = \\sqrt{w^T \\Sigma w}$, capturing cross-asset correlations across BTC, ETH, USDC, and 50/50 LPs.
+- **Diversification Benefit:** $\\sum_i w_i \\sigma_i - \\sigma_p \\ge 0$ (variance reduction from imperfect correlation).
+- **Portfolio Sharpe Ratio:** $(R_p - R_f) / \\max(\\sigma_p, 0.015)$.
+                """
+            )
+        with col_m2:
+            st.markdown(
+                """
+**Project Modeling Assumptions (`[PROJECT MODELING ASSUMPTION]`)**
+- **1.5% Stablecoin Variance Floor:** Diagonal variance for USDC-only holdings is floored at $0.015^2$ so low-vol stablecoin Sharpe ratios remain realistic.
+- **Constant Current Yields in Historical Replay:** The 180-day portfolio backtest uses real CoinGecko price paths while holding today's live APY/Fee APR constant.
+- **Heuristic Weighted Risk Score:** Weighted sum of each protocol's 1–10 TVL, strategy-type, and chain settlement risk rubric.
+                """
+            )
 
 
 def main() -> None:
@@ -1177,19 +1768,31 @@ def main() -> None:
         concentrated=params["concentrated"],
         range_pct=params["range_pct"],
     )
+    backtest = run_historical_backtest(
+        principal=params["principal"],
+        strategy_record=record,
+        historical_prices_df=prices_df,
+        gas_fee=params["gas_fee"],
+        risk_free_rate=params["risk_free_rate"],
+        concentrated_v3=params["concentrated"] if option.kind == "lp" else False,
+        range_pct=params["range_pct"],
+    )
+    mpt_weights_pct = _ensure_mpt_weights_initialized()
+    mpt_result = _compute_mpt_from_weights(mpt_weights_pct, snapshot, prices_df, params)
     comp_df = _build_comparison_dataframe(snapshot, prices_df, params)
 
-    tab1, tab2, tab3, tab4 = st.tabs(
+    tab1, tab2, tab3, tab4, tab5 = st.tabs(
         [
             "1. ROI & Yield Simulator",
             "2. Risk & Impermanent Loss Lab",
             "3. Protocol Comparison",
             "4. Live Blockchain Data & Export",
+            "5. Portfolio Allocator (MPT)",
         ]
     )
 
     with tab1:
-        _render_tab_1(option, record, sim, params)
+        _render_tab_1(option, record, sim, backtest, params)
 
     with tab2:
         _render_tab_2(option, record, sim, prices_df, params)
@@ -1198,7 +1801,10 @@ def main() -> None:
         _render_tab_3(comp_df, params)
 
     with tab4:
-        _render_tab_4(snapshot, option, sim, comp_df, params)
+        _render_tab_4(snapshot, option, sim, backtest, mpt_result, comp_df, params)
+
+    with tab5:
+        _render_tab_5(mpt_result, params)
 
     st.divider()
     st.caption(

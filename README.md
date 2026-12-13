@@ -1,20 +1,22 @@
-# DeFi Yield & Risk Simulator
+# DeFi Yield & Risk Simulator (v2 Pro Edition)
 
-**VESIM FIN Project 2** — An interactive DeFi yield, impermanent loss, historical volatility, and protocol risk simulator built with Python, Web3.py, pandas, NumPy, Plotly, and Streamlit.
+**VESIM FIN Project 2** — An interactive DeFi yield, impermanent loss, 180-day empirical backtest, Markowitz MPT portfolio allocator, and client tear-sheet simulator built with Python, Web3.py, pandas, NumPy, Plotly, and Streamlit.
 
-Live Demo: **[https://vesim-defi-yield-simulator.streamlit.app](https://vesim-defi-yield-simulator.streamlit.app)**
+Live Demo: **[https://vesim-defi-yield-simulator-v2.streamlit.app](https://vesim-defi-yield-simulator-v2.streamlit.app)**
 
 ---
 
 ## Project Overview
 
-This application pulls live on-chain smart contract rates and public DeFi API metrics across **Ethereum Mainnet** and **Polygon PoS**, pairs them with **180-day historical token prices**, and evaluates **8 real DeFi strategies** side by side against a passive **HODL** benchmark and a **US T-Bill risk-free rate**.
+This v2 Pro Edition pulls live on-chain smart contract rates and public DeFi API metrics across **Ethereum Mainnet** and **Polygon PoS**, pairs them with **180-day historical token prices** (`BTC`, `ETH`, `USDC`, `POL`, `AAVE`, `COMP`, `UNI`), and evaluates **10 real DeFi strategies** (including **Bitcoin / WBTC** lending and LP pools) against a passive **HODL** benchmark, **100% BTC HODL**, and a **US T-Bill risk-free rate**.
 
 Key capabilities:
-- **Tab 1 — ROI & Yield Simulator:** Projects daily portfolio growth vs. passive HODL net of chain-specific gas fees, splitting base lending interest from reward-token emissions (Compound V3) and fee revenue from impermanent loss (Uniswap V3).
-- **Tab 2 — Risk & Impermanent Loss Lab:** Computes 180-day annualized volatility (365-day crypto calendar), Sharpe ratio (with a 1.5% stablecoin floor), 1–10 protocol risk score breakdown, interactive `-80%` to `+300%` Impermanent Loss curve (with optional Uniswap V3 concentrated approximation), and 30-day rolling volatility charts.
-- **Tab 3 — Protocol Comparison:** Benchmarks all 8 strategies simultaneously in a sortable comparison table, interactive Risk-vs-Return TVL bubble plot, and automatic **Best Risk-Adjusted (Highest Sharpe)** vs. **Highest Raw Yield** callouts.
-- **Tab 4 — Live Blockchain Data & Export:** Displays live contract/API provenance, clarifies Polygon `USDC` vs. bridged `USDC.e` token differences, and provides one-click CSV exports (`simulation_results.csv` and `protocol_comparison.csv`).
+- **Sidebar One-Click Stress-Test Presets:** Instant `Crash (-50%)`, `Sideways (0%)`, and `Bull (+100%)` scenario buttons adjusting price moves, `COMP` reward sensitivity, and chain-specific gas costs.
+- **Tab 1 — ROI & Yield Simulator (Forward + 180-Day Backtest):** Switch between **Forward Scenario Projection** (daily compounding, COMP rewards, LP fees vs. IL, gas erosion) and **180-Day Historical Backtest (Real Market Replay)** with realized Sharpe, peak-to-trough underwater drawdown chart, and outperformance vs. BTC HODL.
+- **Tab 2 — Risk & Impermanent Loss Lab:** Computes 180-day annualized volatility (365-day crypto calendar, mapped to `BTC` for WBTC strategies and `50/50 BTC + USDC` for WBTC/USDC LP), Sharpe ratio (with a 1.5% stablecoin floor), 1–10 protocol risk score breakdown, interactive `-80%` to `+300%` Impermanent Loss curve (with optional Uniswap V3 concentrated approximation), and 30-day rolling volatility charts.
+- **Tab 3 — Protocol Comparison:** Benchmarks all 10 live strategies simultaneously in a sortable comparison table, interactive Risk-vs-Return TVL bubble plot, and automatic **Best Risk-Adjusted (Highest Sharpe)** vs. **Highest Raw Yield** callouts.
+- **Tab 4 — Live Blockchain Data & Export:** Displays live contract/API provenance, clarifies Ethereum `WBTC` (1:1 Bitcoin-backed ERC-20) and Polygon `USDC` vs. bridged `USDC.e` differences, and provides one-click exports for `simulation_results.csv`, `protocol_comparison.csv`, and print-ready **`defi_client_tearsheet.html`** (saveable as a 2-page PDF memo via browser `Ctrl+P`).
+- **Tab 5 — Portfolio Allocator (MPT):** Modern Portfolio Theory allocator with 3 one-click investor archetypes (**Conservative Yield**, **Balanced Growth**, **Crypto-Native Alpha**), custom 0–100% strategy weights, annualized covariance-adjusted portfolio volatility ($\sigma_p = \sqrt{w^T \Sigma w}$), diversification benefit, 5-asset correlation heatmap, allocation donut, and 180-day portfolio backtest vs. 100% BTC & 100% ETH HODL.
 
 ---
 
@@ -31,17 +33,18 @@ Key capabilities:
                                     |
                                     v
 +-----------------------------------------------------------------------+
-| 2. Modeling Engine (src/models.py + tests/test_models.py)             |
+| 2. Modeling Engine (src/models.py + src/report_generator.py)         |
 |    - APR -> APY compounding, RAY & per-second rate conversions        |
 |    - Staking/Lending, Yield Farming, and 50/50 + V3 LP simulations    |
-|    - 365-day log-return volatility, Sharpe ratio, 1-10 Risk Rubric    |
+|    - 180-day Empirical Backtest, Max Drawdown & Markowitz MPT engine  |
+|    - Print-ready Client Investment Tear-Sheet HTML generator          |
 +-----------------------------------+-----------------------------------+
                                     |
                                     v
 +-----------------------------------------------------------------------+
 | 3. Interactive Dashboard (app.py)                                     |
-|    - Streamlit sidebar controls + @st.cache_data(ttl=600)             |
-|    - 4 interactive tabs with Plotly charts & CSV download buttons     |
+|    - Sidebar controls + 3 Stress-Test Presets + @st.cache_data        |
+|    - 5 interactive tabs with Plotly charts, CSV & HTML/PDF exports    |
 +-----------------------------------------------------------------------+
 ```
 
@@ -54,13 +57,14 @@ Optional educational reference contract: [`contracts/YieldVaultSimulator.sol`](c
 | Protocol | Network | Strategy / Asset | Data Source / Verified Contract Address |
 | :--- | :--- | :--- | :--- |
 | **Lido** | Ethereum | Liquid Staking — `ETH (stETH)` | Lido Public API (`eth-api.lido.fi/v1/protocol/steth/apr/sma` & `/last`) |
-| **Aave V3** | Ethereum | Lending — `USDC` & `WETH` | On-chain Pool `0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2` (`getReserveData`) |
+| **Aave V3** | Ethereum | Lending — `USDC`, `WETH` & `WBTC (Wrapped BTC)` | On-chain Pool `0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2` (`getReserveData`; WBTC token `0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599`, 8 decimals) |
 | **Aave V3** | Polygon PoS | Lending — `USDC (Native)` & `WETH` | On-chain Pool `0x794a61358D6845594F94dc1DB02A252b5b4814aD` (`getReserveData`) |
 | **Compound V3** | Ethereum | Yield Farming — `USDC` + live `COMP` rewards | On-chain Comet `0xc3d688B66703497DAA19211EEdff47f25384cdc3` + CoinGecko `COMP`/`USDC` spot price |
 | **Uniswap V3** | Ethereum | LP (0.05%) — `WETH / USDC (0.05%)` | GeckoTerminal v2 pool `0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640` |
+| **Uniswap V3** | Ethereum | LP (0.30%) — `WBTC / USDC (0.30%)` | GeckoTerminal v2 pool `0x99ac8cA7087fA4A2A1FB6357269965A2014ABc35` (1:1 Bitcoin-backed WBTC + native USDC) |
 | **Uniswap V3** | Polygon PoS | LP (0.05%) — `WETH / USDC.e (0.05%)` | GeckoTerminal v2 pool `0x45dDa9cb7c25131DF268515131f647d726f50608` (uses bridged PoS `USDC.e` `0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174`, unlike Aave V3 Polygon which uses native `USDC` `0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359`) |
 | **DefiLlama** | Cross-Chain | Protocol-Wide TVL (USD) | DefiLlama API (`api.llama.fi/tvl/{slug}` for `lido`, `aave`, `compound-finance`, `uniswap`) |
-| **CoinGecko** | Market Data | 180-day daily price history & `COMP`/`USDC` prices | CoinGecko Demo API (`ETH`, `USDC`, `POL`, `AAVE`, `COMP`, `UNI`) |
+| **CoinGecko** | Market Data | 180-day daily price history & `COMP`/`USDC` prices | CoinGecko Demo API (`BTC`, `ETH`, `USDC`, `POL`, `AAVE`, `COMP`, `UNI`) |
 
 ---
 
@@ -73,10 +77,13 @@ Every function in [`src/models.py`](src/models.py) is explicitly tagged in its d
 | **APR to APY Compounding** | Standard Formula | `(1 + APR / n)^n - 1` (`n = 365` for Lido; `n = 31,536,000` seconds/yr for Aave V3 & Compound V3) |
 | **Aave V3 Rate Conversion** | Standard Formula | `supply_apr = currentLiquidityRate / 1e27` (27-decimal RAY format) |
 | **Compound V3 Base & COMP APR** | Standard Formula | `base_apr = (getSupplyRate * 31,536,000) / 1e18`; `comp_apr = (speed / scale * 31,536,000 * COMP_USD) / total_supply_usd` |
-| **Uniswap V3 Fee APR** | Standard Formula | `(volume_24h_usd * 0.0005 * 365) / pool_tvl_usd` (uncompounded primary LP metric) |
+| **Uniswap V3 Fee APR** | Standard Formula | `(volume_24h_usd * fee_tier * 365) / pool_tvl_usd` (`0.0005` for 0.05% WETH pools, `0.003` for 0.30% WBTC/USDC) |
 | **50/50 AMM Impermanent Loss** | Standard Formula | `(2 * sqrt(price_ratio)) / (1 + price_ratio) - 1` (`-5.72%` at `2.0x`) |
 | **365-Day Volatility & Sharpe** | Standard Formula | `std(ln(P_t / P_{t-1})) * sqrt(365)`; `Sharpe = (annual_return - risk_free_rate) / effective_vol` |
-| **1.5% Stablecoin Vol Floor** | Modeling Assumption | `effective_vol = max(raw_vol, 0.015)` prevents near-zero division on USDC strategies |
+| **Peak-to-Trough Max Drawdown** | Standard Formula | `min((V_t - running_max_t) / running_max_t)` over the 180-day empirical replay |
+| **Markowitz Portfolio Vol** | Standard Formula | `sigma_p = sqrt(w^T * Sigma * w)` with `Sigma = 365 * Cov(r_daily)` |
+| **1.5% Stablecoin Vol Floor** | Modeling Assumption | `effective_vol = max(raw_vol, 0.015)` and diagonal `Sigma[i,i] >= 0.015^2` on USDC strategies |
+| **Constant-Rate Historical Replay** | Modeling Assumption | 180-day backtest replays real CoinGecko prices with constant current APY/Fee APR (DefiLlama discontinued free historical yield charts in Nov 2026) |
 | **4.0% Risk-Free Benchmark** | Modeling Assumption | Default US T-Bill benchmark rate (user-adjustable `0.0%`–`10.0%`) |
 | **Uncompounded Reward Claim** | Modeling Assumption | Compound V3 `total_apy = base_apy + comp_reward_apr` (rewards valued linearly without auto-compounding) |
 | **Concentrated V3 Approx.** | Modeling Assumption | Educational symmetric band multiplier `1 / (1 - sqrt(P_min / P_max))`; fee accrual drops out of range |

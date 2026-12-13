@@ -17,6 +17,7 @@ REQUEST_PAUSE_SECONDS = 1.5
 DEFAULT_DAYS = 180
 
 COINGECKO_TOKENS: dict[str, str] = {
+    "bitcoin": "BTC",
     "ethereum": "ETH",
     "usd-coin": "USDC",
     "polygon-ecosystem-token": "POL",
