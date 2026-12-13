@@ -140,6 +140,10 @@ def _inject_executive_css() -> None:
             color: #10B981;
             border-bottom: 2px solid #10B981;
         }
+        [data-testid="stCheckbox"] label:has(input[type="checkbox"]:checked) > div:first-child,
+        div[data-baseweb="checkbox"] input:checked ~ div {
+            background: linear-gradient(90deg, #34D399, #3B82F6) !important;
+        }
         </style>
         """,
         unsafe_allow_html=True,
@@ -364,9 +368,15 @@ def _apply_stress_preset(
     st.session_state["gas_fee_usd"] = eth_gas if chain == "Ethereum" else poly_gas
     st.session_state["last_selected_chain"] = chain
     st.session_state["active_stress_preset"] = preset_name
+    st.session_state["sentiment_overlay_toggle"] = False
 
 
-def _render_sidebar() -> dict[str, Any]:
+def _on_manual_price_slider_change() -> None:
+    """Disable sentiment overlay toggle when the user manually moves the price slider."""
+    st.session_state["sentiment_overlay_toggle"] = False
+
+
+def _render_sidebar(suggested_sentiment_pct: int = 0) -> dict[str, Any]:
     """Render sidebar simulation controls and return user-selected parameters."""
     st.sidebar.header("Simulation Controls")
     st.sidebar.markdown("### 1. Protocol & Strategy")
@@ -402,6 +412,10 @@ def _render_sidebar() -> dict[str, Any]:
         args=("Bull (+100%)", 100, 50, 25.0, 0.25),
         width="stretch",
     )
+    if st.session_state.get("sentiment_overlay_toggle", False):
+        st.sidebar.caption(
+            f"Active overlay: Live News Sentiment ({suggested_sentiment_pct:+d}%)"
+        )
 
     st.sidebar.divider()
     st.sidebar.markdown("### 3. Simulation Inputs")
@@ -433,6 +447,7 @@ def _render_sidebar() -> dict[str, Any]:
         max_value=200,
         step=1,
         key="volatile_price_change_pct",
+        on_change=_on_manual_price_slider_change,
         help=(
             "Assumed percentage change in the volatile asset price (e.g., ETH/WETH or BTC/WBTC) "
             "from entry to exit."
@@ -1065,19 +1080,32 @@ def _build_historical_price_vol_chart(
     return _apply_fintech_plotly_theme(fig, show_legend=True, height=580)
 
 
-def _apply_sentiment_to_price_slider(suggested_pct: int) -> None:
-    """Apply derived sentiment scenario move to sidebar price-change slider via on_click."""
-    st.session_state["volatile_price_change_pct"] = int(suggested_pct)
-    st.session_state["active_stress_preset"] = f"NLP Sentiment ({suggested_pct:+d}%)"
+def _on_sentiment_overlay_toggle(suggested_pct: int) -> None:
+    """Sync sidebar price-change slider when Live Sentiment Overlay toggle flips ON/OFF."""
+    is_on = bool(st.session_state.get("sentiment_overlay_toggle", False))
+    if is_on:
+        current_val = int(st.session_state.get("volatile_price_change_pct", 0))
+        st.session_state["sentiment_prev_price_change_pct"] = current_val
+        st.session_state["volatile_price_change_pct"] = int(suggested_pct)
+        st.session_state["active_stress_preset"] = f"NLP Sentiment ({suggested_pct:+d}%)"
+        st.session_state["sentiment_toast_msg"] = (
+            f"Live sentiment ON ({suggested_pct:+d}%) — Tabs 1, 2, 3 & 5 updated."
+        )
+    else:
+        restored = int(st.session_state.get("sentiment_prev_price_change_pct", 0))
+        st.session_state["volatile_price_change_pct"] = restored
+        st.session_state["active_stress_preset"] = "Manual"
+        st.session_state["sentiment_toast_msg"] = (
+            f"Live sentiment OFF — restored Price Change slider to {restored:+d}%."
+        )
 
 
-def _format_sentiment_delta(regime: str, count: int) -> tuple[str, str]:
-    """Return (delta_text, delta_color) ensuring Bearish never renders a green arrow."""
-    if regime == "Bullish":
-        return f"+ {regime} ({count} news)", "normal"
-    if regime == "Bearish":
-        return f"- {regime} ({count} news)", "normal"
-    return f"{regime} ({count} news)", "off"
+def _format_sentiment_delta(score: float, regime: str, count: int) -> tuple[str, str]:
+    """Return (delta_text, delta_color) with clean score-prefixed polarity and no floating dash."""
+    text = f"{score:+.2f} · {regime} ({count} news)"
+    if regime in ("Bullish", "Bearish"):
+        return text, "normal"
+    return text, "off"
 
 
 def _build_sentiment_bar_chart(sentiment_data: dict[str, Any]) -> go.Figure:
@@ -1118,7 +1146,12 @@ def _build_sentiment_bar_chart(sentiment_data: dict[str, Any]) -> go.Figure:
     return _apply_fintech_plotly_theme(fig, show_legend=False, height=260)
 
 
-def _render_news_sentiment_section(sentiment_data: dict[str, Any]) -> None:
+def _render_news_sentiment_section(
+    option: StrategyOption,
+    record: dict[str, Any],
+    params: dict[str, Any],
+    sentiment_data: dict[str, Any],
+) -> None:
     """Render Live Crypto News & NLP Sentiment Pulse overlay inside Tab 2."""
     st.divider()
     st.subheader("Live Crypto News & NLP Sentiment Pulse")
@@ -1145,16 +1178,16 @@ def _render_news_sentiment_section(sentiment_data: dict[str, Any]) -> None:
     cats = sentiment_data["category_scores"]
     overall_score = float(sentiment_data["overall_score"])
     overall_delta, overall_color = _format_sentiment_delta(
-        sentiment_data["overall_regime"], int(sentiment_data["article_count"])
+        overall_score, sentiment_data["overall_regime"], int(sentiment_data["article_count"])
     )
     btc_delta, btc_color = _format_sentiment_delta(
-        cats["BTC"]["regime"], int(cats["BTC"]["count"])
+        float(cats["BTC"]["score"]), cats["BTC"]["regime"], int(cats["BTC"]["count"])
     )
     eth_delta, eth_color = _format_sentiment_delta(
-        cats["ETH"]["regime"], int(cats["ETH"]["count"])
+        float(cats["ETH"]["score"]), cats["ETH"]["regime"], int(cats["ETH"]["count"])
     )
     defi_delta, defi_color = _format_sentiment_delta(
-        cats["DeFi"]["regime"], int(cats["DeFi"]["count"])
+        float(cats["DeFi"]["score"]), cats["DeFi"]["regime"], int(cats["DeFi"]["count"])
     )
 
     s1, s2, s3, s4 = st.columns(4)
@@ -1192,23 +1225,52 @@ def _render_news_sentiment_section(sentiment_data: dict[str, Any]) -> None:
         )
     with col_overlay:
         suggested_pct = int(sentiment_data["suggested_price_change_pct"])
+        current_price_change = int(params["volatile_price_change_pct"])
+        preview_price_ratio = (
+            1.0 if option.is_stablecoin_only else 1.0 + (suggested_pct / 100.0)
+        )
+        preview_sim = _run_strategy_simulation(
+            option=option,
+            record=record,
+            principal=params["principal"],
+            days=params["days"],
+            price_ratio=preview_price_ratio,
+            comp_price_ratio=params["comp_price_ratio"],
+            gas_fee=params["gas_fee"],
+            concentrated=params["concentrated"],
+            range_pct=params["range_pct"],
+        )
+        short_strategy_name = f"{option.protocol} {option.chain} {option.asset.split()[0]}"
+
         st.markdown("##### Behavioral Scenario Overlay")
-        st.metric(
-            "Suggested Price Move",
-            f"{suggested_pct:+d}%" if suggested_pct != 0 else "0%",
-            delta="Opt-in stress scenario",
-            delta_color="off",
+        st.markdown(
+            f"`Current Slider: {current_price_change:+d}%` &nbsp;→&nbsp; "
+            f"`Sentiment Move: {suggested_pct:+d}%`"
         )
-        st.caption(
-            "Maps aggregate VADER sentiment (`round(clamp(score × 40, -30, +30))`) "
-            "to the sidebar volatile-price slider without altering core APY, IL, Sharpe, or MPT math."
+        st.markdown(
+            f"**At {suggested_pct:+d}% move on {short_strategy_name}:** "
+            f"{format_usd(preview_sim['final_value'])} ({preview_sim['roi_pct'] * 100:+.2f}% ROI)"
         )
-        st.button(
-            "Apply Sentiment to Price Slider",
-            on_click=_apply_sentiment_to_price_slider,
+
+        if "sentiment_overlay_toggle" not in st.session_state:
+            st.session_state["sentiment_overlay_toggle"] = False
+
+        is_overlay_on = st.toggle(
+            f"Apply Live Sentiment Overlay ({suggested_pct:+d}%)",
+            key="sentiment_overlay_toggle",
+            on_change=_on_sentiment_overlay_toggle,
             args=(suggested_pct,),
-            width="stretch",
         )
+        if is_overlay_on:
+            prev_pct = int(st.session_state.get("sentiment_prev_price_change_pct", 0))
+            st.success(
+                f"Active: Expected Price Change is set to {suggested_pct:+d}% across Tabs 1, 2, 3 & 5. "
+                f"Flip OFF to restore {prev_pct:+d}%."
+            )
+        else:
+            st.caption(
+                f"Off — simulator is using your manual sidebar price setting ({current_price_change:+d}%)."
+            )
 
     selected_cat = st.selectbox(
         "Filter Headlines by Category",
@@ -1373,7 +1435,7 @@ def _render_tab_2(
             for factor in risk_info["breakdown"]:
                 st.markdown(f"- {factor}")
 
-    _render_news_sentiment_section(sentiment_data)
+    _render_news_sentiment_section(option, record, params, sentiment_data)
 
 
 def _build_comparison_dataframe(
@@ -2092,8 +2154,12 @@ def main() -> None:
     prices_df = load_historical_prices(force_refresh=force_refresh)
     sentiment_data = load_crypto_news_sentiment()
 
+    toast_msg = st.session_state.pop("sentiment_toast_msg", None)
+    if toast_msg:
+        st.toast(toast_msg)
+
     _render_status_banner(snapshot)
-    params = _render_sidebar()
+    params = _render_sidebar(int(sentiment_data["suggested_price_change_pct"]))
     option: StrategyOption = params["option"]
     record = _find_strategy_record(snapshot, option)
 

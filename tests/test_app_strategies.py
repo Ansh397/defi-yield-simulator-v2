@@ -160,18 +160,42 @@ def test_currency_formatting_helpers_and_tab_titles() -> None:
     ]
     assert any(b.label == "Refresh Data" for b in at.button)
 
-    # Verify Tab 2 Live Crypto News & NLP Sentiment Pulse renders and opt-in slider button works.
+    # Verify Tab 2 Live Crypto News & NLP Sentiment Pulse renders and ON/OFF toggle syncs cleanly.
     metric_labels = [m.label for m in at.metric]
     assert "Overall Sentiment" in metric_labels
     assert "BTC Sentiment" in metric_labels
     assert "ETH Sentiment" in metric_labels
     assert "DeFi Sentiment" in metric_labels
-    assert "Suggested Price Move" in metric_labels
 
-    apply_btn = next(b for b in at.button if b.label == "Apply Sentiment to Price Slider")
-    apply_btn.click().run()
+    # Set a manual price change first (+15%) and confirm toggle starts OFF.
+    price_slider = at.sidebar.slider(key="volatile_price_change_pct")
+    price_slider.set_value(15).run()
     assert not at.exception
+    assert at.session_state["volatile_price_change_pct"] == 15
+    assert at.session_state["sentiment_overlay_toggle"] is False
+
+    # Flip sentiment toggle ON -> slider updates to sentiment move, previous value saved.
+    toggle_widget = at.toggle(key="sentiment_overlay_toggle")
+    toggle_widget.set_value(True).run()
+    assert not at.exception
+    assert at.session_state["sentiment_overlay_toggle"] is True
+    assert at.session_state["sentiment_prev_price_change_pct"] == 15
     assert -30 <= at.session_state["volatile_price_change_pct"] <= 30
+
+    # Flip sentiment toggle OFF -> restores previous +15% manual slider value.
+    at.toggle(key="sentiment_overlay_toggle").set_value(False).run()
+    assert not at.exception
+    assert at.session_state["sentiment_overlay_toggle"] is False
+    assert at.session_state["volatile_price_change_pct"] == 15
+
+    # Flip ON again, then click a Sidebar Stress-Test Preset -> toggle auto-resets OFF.
+    at.toggle(key="sentiment_overlay_toggle").set_value(True).run()
+    assert at.session_state["sentiment_overlay_toggle"] is True
+    bull_btn = next(b for b in at.sidebar.button if b.label == "Bull (+100%)")
+    bull_btn.click().run()
+    assert not at.exception
+    assert at.session_state["volatile_price_change_pct"] == 100
+    assert at.session_state["sentiment_overlay_toggle"] is False
 
 
 def test_build_client_tearsheet_html_and_no_secrets() -> None:
